@@ -4,9 +4,30 @@ Ask grounded questions about your own PDF, TXT and DOCX files. The backend is a
 FastAPI RAG service deployed on Render; the frontend is plain HTML/CSS/JS hosted
 on Cloudflare Workers.
 
-- Live frontend: https://document-chatbot.omm512462.workers.dev/
-- Architecture and endpoint reference: [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md)
+- Live frontend: <https://document-chatbot.omm512462.workers.dev/>
+- API contract and endpoint details: [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md)
 - Engineering decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md)
+- Working guide for coding agents: [`AGENTS.md`](AGENTS.md)
+- Security policy and threat model: [`SECURITY.md`](SECURITY.md)
+
+> **Current scope:** authenticated, single-turn document question answering.
+> Conversation history and long-term memory are not implemented yet. See
+> [Limitations](#limitations).
+
+## What it does
+
+- Creates email/password accounts and signs users in with a JWT Bearer token.
+- Accepts PDF, TXT and DOCX uploads up to 10 MB per file, validates file
+  signatures, and removes temporary files after ingestion. The dashboard can
+  also paste plain text, which is uploaded as a `.txt` document.
+- Splits documents into overlapping chunks, embeds them with Google Gemini, and
+  stores vectors plus metadata in Qdrant Cloud.
+- Answers questions using only the authenticated user's retrieved chunks, and
+  returns the source chunks with filename and page metadata.
+- Scopes every document and chat operation to the authenticated user. A guessed
+  `doc_id` cannot be used to read or delete another account's chunks.
+- Exposes a cheap public health endpoint and a consistent error envelope for
+  document and chat failures.
 
 ## Stack
 
@@ -14,56 +35,83 @@ on Cloudflare Workers.
 |---|---|
 | API | FastAPI + Uvicorn |
 | Orchestration | LangChain 1.x (LCEL) |
-| Authentication | JWT Bearer tokens (`PyJWT`) with Argon2 password hashing (`pwdlib`) |
-| User database | Neon PostgreSQL via SQLAlchemy + `psycopg` v3 (`postgresql+psycopg://`); SQLite fallback for local development |
+| Authentication | JWT Bearer tokens (PyJWT, fixed HS256) with Argon2 password hashing (pwdlib) |
+| User database | Neon PostgreSQL via SQLAlchemy + psycopg v3 (`postgresql+psycopg://`); SQLite fallback for local development |
 | Vector store | Qdrant Cloud (768-dim, Cosine distance, per-user metadata filters) |
 | Chat model | Groq `openai/gpt-oss-20b` (temperature 0, 2 retries) |
 | Embeddings | Google Gemini `gemini-embedding-2` API (768-dim, normalized) |
 | Frontend | Plain HTML, CSS, JavaScript (no build step) |
 | Tests | pytest + FastAPI `TestClient`, isolated temp storage |
 
-Verified on Python 3.13.14, Windows.
+Verified on Python 3.13.14, Windows. The production process runs with one
+Uvicorn worker; do not add multiple workers without revisiting the process-local
+caches and background work.
+
+## Architecture at a glance
+
+```text
+Browser (Cloudflare Workers, or /app in development)
+   │  fetch + Authorization: Bearer <JWT>
+   ▼
+FastAPI (Render)
+   ├── /api/auth        → SQLAlchemy → Neon PostgreSQL / local SQLite
+   ├── /api/documents   → loader → splitter → Gemini embeddings → Qdrant
+   ├── /api/chat        → Qdrant retrieval → grounded prompt → Groq → answer + sources
+   ├── /api/health      → Qdrant reachability only
+   ├── /api/admin       → admin-only user listing
+   └── /app             → static frontend mount (declared last)
+```
+
+Uploaded files are **not** kept as durable originals. They are streamed to a
+temporary directory, parsed, embedded, stored as chunk text plus metadata in
+Qdrant, and then deleted. The app database stores only user accounts today.
 
 ## Project layout
 
-```
+```text
 document-chatbot/
 ├── app.py                     # FastAPI entrypoint, middleware, startup DB init, static mount
 ├── requirements.txt           # pinned, direct dependencies
 ├── .env.example               # documented settings, copy to .env
+├── render.yaml                # Render deployment definition (one worker)
 ├── pytest.ini                 # default test selection
+├── AGENTS.md                  # working guide for coding agents
+├── SECURITY.md                # security policy and threat model
 ├── config/settings.py         # typed settings (env-driven)
 ├── api/
 │   ├── errors.py              # {detail: {code, message, details?}} helper
-│   ├── routes/                # auth, documents, chat, health routers
-│   └── schemas/               # request/response Pydantic models
+│   └── routes/                # auth, documents, chat, health, admin routers
+├── schemas/                   # request/response Pydantic models
 ├── auth/
 │   ├── token.py               # JWT encode/decode and expiry handling
 │   ├── dependencies.py        # Bearer extraction and current-user lookup
+│   ├── permissions.py         # role-gated dependencies
+│   ├── roles.py               # admin/editor/viewer enum
 │   └── security.py            # password hashing/verification
 ├── database/
 │   ├── connection.py          # SQLAlchemy engine/session (psycopg or SQLite)
 │   ├── init_db.py             # creates tables at application startup
 │   └── models.py              # User model (id, email, hash, role, active, created_at)
 ├── services/
-│   ├── document_service.py    # upload, list, delete, cleanup/recovery
+│   ├── auth_services.py       # user registration and credential checks
+│   ├── document_service.py    # upload, list, delete, cleanup
 │   ├── chat_service.py        # validation, retrieval, LLM error mapping
 │   └── exceptions.py          # service-level error types
 ├── ingestion/
 │   ├── loaders.py             # PDF/TXT/DOCX loaders
 │   ├── text_splitter.py       # chunking + metadata
-│   ├── pipeline.py            # load -> split -> chunk metadata
+│   ├── pipeline.py            # load → split → chunk metadata
 │   └── exceptions.py
 ├── embeddings/
 │   ├── embedding_model.py     # cached GeminiEmbedding factory
 │   └── gemini_embedding.py    # Gemini Embedding API client (768-dim, batched)
 ├── vectorstore/
-│   ├── qdrant_store.py        # Qdrant Cloud wrapper (replaces ChromaDB)
-│   └── chroma_store.py        # ChromaDB implementation (kept for rollback)
-├── retrieval/retriever.py          # top-k retrieval with owner + optional doc filters
+│   ├── qdrant_store.py        # active Qdrant Cloud wrapper
+│   └── chroma_store.py        # legacy Chroma implementation (rollback only)
+├── retrieval/retriever.py     # top-k retrieval with owner + optional doc filters
 ├── chains/
-│   ├── prompt_template.py     # grounded prompt (context is untrusted data)
-│   └── qa_chain.py            # LCEL chain
+│   ├── prompt_template.py     # grounded, context-only prompt
+│   └── qa_chain.py            # LCEL chain and no-context answer
 ├── generation/
 │   ├── llm.py                 # cached ChatGroq factory
 │   └── exceptions.py          # provider error translation
@@ -94,44 +142,37 @@ document-chatbot/
 │       └── tours/
 │           ├── rag-tour.js    # 12-step engine tour content
 │           └── app-tour.js    # 8-step app tour content
-├── tests/
-│   ├── conftest.py            # temp storage, fake embeddings, fake LLM
-│   ├── test_documents_api.py
-│   ├── test_chat_api.py
-│   ├── test_vectorstore.py
-│   ├── test_ingestion.py
-│   ├── test_error_handling.py
-│   ├── test_gemini_embedding.py
-│   ├── test_qdrant_connection.py
-│   ├── test_real_llm.py       # opt-in real Groq test
-│   └── manual/                # original exploratory scripts (not collected)
+├── docs/
+│   ├── API_CONTRACT.md        # source of truth for API behaviour
+│   └── DECISIONS.md           # architecture decision record log
+└── tests/
+    ├── conftest.py            # temp storage, fake embeddings, fake LLM
+    ├── test_documents_api.py
+    ├── test_chat_api.py
+    ├── test_vectorstore.py
+    ├── test_ingestion.py
+    ├── test_error_handling.py
+    ├── test_gemini_embedding.py
+    ├── test_password_hashing.py
+    ├── test_real_llm.py       # opt-in real Groq test
+    └── manual/                # exploratory scripts (not collected)
 ```
 
 ## Setup (Windows PowerShell)
 
 ```powershell
-cd document-chatbot
+cd C:\document-chatbot
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 Copy-Item .env.example .env
-# edit .env and set GROQ_API_KEY, QDRANT_URL, QDRANT_API_KEY, GEMINI_API_KEY,
-# JWT_SECRET_KEY and (for Neon) DATABASE_URL
+# Edit .env and set the required keys listed below.
 ```
 
-For the deployed user database, `DATABASE_URL` uses the psycopg v3 dialect:
-
-```dotenv
-DATABASE_URL=postgresql+psycopg://USER:PASSWORD@HOST/DBNAME?sslmode=require
-JWT_SECRET_KEY=<random string of at least 32 bytes>
-```
-
-If `DATABASE_URL` is omitted, the backend falls back to a local SQLite file at
-`data/users.db`. That is useful for offline development but is not durable on
-Render; the live service uses Neon. The vector library is Qdrant Cloud in both
-cases. No PyTorch or sentence-transformers download is required. Embeddings are
-served by the Google Gemini Embedding API.
+The project requires Python 3.13 or newer in practice. Install the full
+`requirements.txt`; a partially populated virtual environment can fail at import
+time (for example if `psycopg`, `PyJWT` or `pwdlib` is missing).
 
 ## Run
 
@@ -142,7 +183,7 @@ served by the Google Gemini Embedding API.
 - Site: <http://127.0.0.1:8000/app/>
 - Sign in / create account: <http://127.0.0.1:8000/app/login.html>
 - Chatbot (sign-in required): <http://127.0.0.1:8000/app/chat.html>
-- Tours: <http://127.0.0.1:8000/app/tour.html> (`?tour=rag` or `?tour=app` opens one directly)
+- Tours: <http://127.0.0.1:8000/app/tour.html> (`?tour=rag` or `?tour=app`)
 - About: <http://127.0.0.1:8000/app/about.html>
 - API docs: <http://127.0.0.1:8000/docs>
 - Root: <http://127.0.0.1:8000/> (JSON service banner)
@@ -159,7 +200,27 @@ share the same storage key. If a control appears unresponsive after an update,
 hard-refresh the page (`Ctrl+Shift+R`) to drop cached CSS/JS, and make sure you are
 using the `/app/` URL rather than opening a `frontend/*.html` file directly.
 
-Run **one** Uvicorn worker in local development.
+Run **one** Uvicorn worker in development. The frontend uses native ES modules,
+so it must be served over HTTP rather than opened from the filesystem.
+
+### Frontend-only preview (no backend)
+
+```powershell
+python -m http.server 5500 --directory frontend
+```
+
+Open <http://127.0.0.1:5500/login.html?mock=1>, sign in with any valid email and
+8–128 character password, then open
+<http://127.0.0.1:5500/chat.html?mock=1>. The landing, tour and About pages are
+static and do not call the API. Without `?mock=1` the chatbot calls the real API
+at the same origin and requires a real account. When the UI is served from another
+origin, pass `?apiBase=http://127.0.0.1:8000` and allow that origin in
+`CORS_ALLOW_ORIGINS`.
+
+Mock triggers: a filename containing `fail` fails that upload; a question
+containing `rate limit` returns a 429; deleting every document leaves chat with a
+`NO_DOCUMENTS` error. Mock mode is for UI development only; it is not a security
+boundary and must never be used to protect real data.
 
 ## Site pages and tours
 
@@ -178,24 +239,6 @@ Run **one** Uvicorn worker in local development.
   management live in `js/tour-engine.js`. Diagrams and app mockups are HTML/CSS,
   not screenshots.
 
-### Frontend-only preview (no backend)
-
-```powershell
-python -m http.server 5500 --directory frontend
-```
-
-Open <http://127.0.0.1:5500/login.html?mock=1>, sign in with any valid email and
-8–128 character password, then open
-<http://127.0.0.1:5500/chat.html?mock=1>. The landing, tour and About pages are
-static and do not call the API, so they work without a server. Without `?mock=1`
-the chatbot calls the real API at the same origin and requires a real account.
-When the UI is served from another origin, pass
-`?apiBase=http://127.0.0.1:8000` and allow that origin in `CORS_ALLOW_ORIGINS`.
-
-Mock triggers: a filename containing `fail` fails that upload; a question
-containing `rate limit` returns a 429; deleting every document leaves chat with a
-`NO_DOCUMENTS` error.
-
 ## Configuration
 
 Settings live in `config/settings.py` and are read from environment variables or
@@ -203,16 +246,25 @@ Settings live in `config/settings.py` and are read from environment variables or
 
 ```dotenv
 GROQ_API_KEY=...
+GEMINI_API_KEY=...
 QDRANT_URL=...
 QDRANT_API_KEY=...
-GEMINI_API_KEY=...
 JWT_SECRET_KEY=...
-DATABASE_URL=postgresql+psycopg://...
+DATABASE_URL=postgresql+psycopg://USER:PASSWORD@HOST/DBNAME?sslmode=require
+CORS_ALLOW_ORIGINS=["https://your-frontend.example"]
+```
+
+`JWT_SECRET_KEY` must be at least 32 bytes. Generate one with:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
 `DATABASE_URL` is optional for offline development (SQLite fallback), but must be
 set for the Neon-backed deployment. Use the `postgresql+psycopg://` scheme; the
 old `postgresql+psycopg2://` scheme is no longer supported.
+
+### Environment variables
 
 | Variable | Default | Notes |
 |---|---|---|
@@ -220,37 +272,68 @@ old `postgresql+psycopg2://` scheme is no longer supported.
 | `GEMINI_API_KEY` | — | <https://aistudio.google.com/app/apikey> |
 | `QDRANT_URL` | — | Qdrant Cloud cluster URL |
 | `QDRANT_API_KEY` | — | Qdrant Cloud API key |
+| `JWT_SECRET_KEY` | — | Required; at least 32 bytes; fixed HS256 signing secret |
+| `DATABASE_URL` | `sqlite:///data/users.db` | Use `postgresql+psycopg://...` for Neon; SQLite is a local fallback |
+| `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` | `30` | Lifetime of the access token inside the JWT |
+| `CORS_ALLOW_ORIGINS` | `["*"]` | JSON list. Use an exact origin in production |
+| `APP_NAME` / `APP_VERSION` | `Document Chatbot API` / `1.0.0` | Banner and OpenAPI metadata |
+| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
 | `LLM_MODEL` | `openai/gpt-oss-20b` | Groq free tier; `gpt-oss-120b` also works |
 | `LLM_TEMPERATURE` | `0` | Deterministic answers |
+| `LLM_MAX_TOKENS` | `1024` | Maximum generated tokens |
 | `LLM_MAX_RETRIES` | `2` | Retries on transient provider errors |
-| `LLM_TIMEOUT_SECONDS` | `60` | Per-request timeout |
+| `LLM_TIMEOUT_SECONDS` | `60` | Per-request LLM timeout |
 | `GEMINI_EMBEDDING_MODEL` | `gemini-embedding-2` | Google Gemini Embedding API model |
 | `EMBEDDING_DIMENSIONS` | `768` | Embedding vector dimensions |
 | `EMBEDDING_BATCH_SIZE` | `100` | Texts per Gemini API call |
 | `EMBEDDING_MAX_RETRIES` | `6` | Retries on transient embedding failures |
 | `EMBEDDING_INITIAL_BACKOFF_SECONDS` | `3.0` | Initial backoff for embedding retries |
+| `NORMALIZE_EMBEDDINGS` | `true` | L2-normalize vectors to match Cosine distance |
+| `QDRANT_COLLECTION_NAME` | `document_collection_v2_gemini` | Changing it requires re-ingestion |
+| `QDRANT_DISTANCE` | `Cosine` | `Cosine` or `Dot`; fixed when the collection is created |
+| `QDRANT_UPSERT_BATCH_SIZE` | `100` | Points per upsert request |
+| `QDRANT_TIMEOUT_SECONDS` | `30` | Declared in settings; not currently passed to the Qdrant client |
+| `HTTP_REQUEST_TIMEOUT_SECONDS` | `30` | Inbound request timeout enforced by middleware |
 | `CHUNK_SIZE` / `CHUNK_OVERLAP` | `1000` / `200` | Changing them changes chunk IDs |
-| `UPLOAD_DIRECTORY` | `data/uploads` | Temporary files during ingestion only |
+| `UPLOAD_DIRECTORY` | `data/uploads` | Declared path; uploads actually use a temp directory |
 | `MAX_FILE_SIZE_BYTES` | `10485760` (10 MB) | Also enforced client-side |
+| `MAX_FILENAME_LENGTH` | `200` | Sanitized filename cap |
+| `UPLOAD_READ_CHUNK_SIZE` | `1048576` | Streaming read size while saving an upload |
 | `ALLOWED_EXTENSIONS` | `[".pdf", ".docx", ".txt"]` | JSON list |
 | `DEFAULT_TOP_K` / `MAX_TOP_K` | `3` / `20` | Retrieval depth |
 | `MAX_QUESTION_LENGTH` | `4000` | Chat question limit |
 | `MAX_SELECTED_DOCUMENTS` | `50` | Subset filter limit |
-| `DATABASE_URL` | `sqlite:///data/users.db` | Use `postgresql+psycopg://...` for Neon; SQLite is a local fallback |
-| `JWT_SECRET_KEY` | — | Required, at least 32 bytes; HS256 signing secret |
-| `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` | `30` | Lifetime of the access token inside the JWT |
-| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
-| `CORS_ALLOW_ORIGINS` | `["*"]` | Only needed for a cross-origin UI |
 
-Do not commit `.env`; it is ignored by git.
+The `JWT_ALGORITHM` value is **not** configurable: `auth/token.py` always uses
+HS256, regardless of an environment variable with that name. Chroma settings are
+retained in `config/settings.py` for rollback only; Qdrant is the active store.
+
+Changing `GEMINI_EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS`, `QDRANT_DISTANCE` or
+`QDRANT_COLLECTION_NAME` requires a new collection and re-ingestion. Do not point
+an existing collection at a different vector size.
+
+Production overrides differ from the code defaults: `render.yaml` pins
+`EMBEDDING_BATCH_SIZE=50`, `EMBEDDING_MAX_RETRIES=3`,
+`EMBEDDING_INITIAL_BACKOFF_SECONDS=1.0`, `EMBEDDING_DIMENSIONS=768`,
+`QDRANT_COLLECTION_NAME=document_collection_v2_gemini`, `QDRANT_DISTANCE=Cosine`
+and the CORS origin. Check `render.yaml` before assuming a default applies in
+production.
 
 ## API
 
-All endpoints are under `/api`. Errors use one envelope:
+All endpoints are under `/api`. Document, chat and validation errors use one
+envelope:
 
 ```json
 { "detail": { "code": "INVALID_FILE_TYPE", "message": "Unsupported file format. Upload PDF, DOCX, or TXT.", "details": null } }
 ```
+
+`details` is optional. FastAPI request-validation failures are normalized to
+`422 VALIDATION_ERROR` with a list of field errors. Authentication endpoints
+currently return a plain `{"detail": "..."}` string instead of the structured
+envelope; see [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) for the exact shapes.
+
+### Endpoints
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
@@ -262,61 +345,85 @@ All endpoints are under `/api`. Errors use one envelope:
 | `POST` | `/api/documents/upload` | Bearer | Upload **one** file (`multipart/form-data`, field `file`) |
 | `DELETE` | `/api/documents/{doc_id}` | Bearer | Delete the user's vectors for that document |
 | `POST` | `/api/chat/` | Bearer | Retrieve the user's chunks and generate an answer |
+| `GET` | `/api/admin/users` | Bearer + `admin` role | List public user records |
 
-Chat request:
+### Common error codes
+
+| HTTP | Code | Meaning |
+|---|---|---|
+| 400 | `INVALID_REQUEST` | Generic bad input |
+| 400 | `NO_DOCUMENTS` | No documents are indexed for this user |
+| 400 | `INVALID_DOCUMENT_SELECTION` | A selected `doc_id` is no longer indexed |
+| 400 | `INVALID_DOCUMENT_ID` | Malformed `doc_id` |
+| 401 | — | Missing, invalid or expired Bearer token; also invalid login |
+| 403 | — | Authenticated but not permitted; keep the session |
+| 404 | `DOCUMENT_NOT_FOUND` | Unknown `doc_id` for this user |
+| 409 | — | Duplicate email on registration |
+| 413 | `FILE_TOO_LARGE` | Per-file limit exceeded |
+| 415 | `INVALID_FILE_TYPE` | Extension or signature not allowed |
+| 422 | `EMPTY_DOCUMENT` | Empty or text-less file |
+| 422 | `MALFORMED_DOCUMENT` | File could not be parsed / signature mismatch |
+| 422 | `VALIDATION_ERROR` | Pydantic request validation |
+| 429 | `LLM_RATE_LIMIT` | Groq rate limit; includes `Retry-After` when known |
+| 500 | `DELETION_ERROR` | Vector deletion failed unexpectedly |
+| 500 | `CHAT_ERROR` | Unexpected chat-service failure |
+| 500 | `INTERNAL_ERROR` | Unexpected failure; never leaks stack traces or keys |
+| 502 | `LLM_PROVIDER_ERROR` | Groq returned an error |
+| 503 | `STORAGE_ERROR` | Vector store read/write failure |
+| 503 | `RETRIEVAL_ERROR` | Retrieval pipeline failure |
+| 503 | `LLM_NOT_CONFIGURED` | Missing or rejected `GROQ_API_KEY` |
+| 504 | `LLM_TIMEOUT` | Model call exceeded `LLM_TIMEOUT_SECONDS` |
+| 504 | `REQUEST_TIMEOUT` | Inbound request exceeded `HTTP_REQUEST_TIMEOUT_SECONDS` |
+
+### Chat request and response
 
 ```json
 { "question": "What does chapter 3 say about caching?", "doc_ids": null, "k": 3 }
 ```
 
-`doc_ids: null` (or omitted) searches all documents. `k` is 1–20. The response
-contains `answer`, `total_chunks_retrieved`, and `retrieved_chunks` (chunk content
-plus `metadata.user_id`, `doc_id`, `filename`, `chunk_index`, `page`, `page_number`,
-and `total_pages`). There is no conversation history in v1.
+`doc_ids: null` (or omitted) searches all of the user's documents. A non-empty
+array searches only those IDs; `[]` is treated as "all" for backward
+compatibility. `k` is 1–20. `question` is trimmed and limited to 4,000
+characters.
+
+Any `user_id` field in the body is ignored. The server always uses the user ID
+from the validated JWT.
+
+The response contains `answer`, `total_chunks_retrieved`, and
+`retrieved_chunks` (chunk content plus `metadata.user_id`, `doc_id`, `filename`,
+`chunk_index`, `page`, `page_number`, `page_label`, and `total_pages`). There is
+no conversation history in v1. `retrieved_chunks` may be empty; the LLM is then
+skipped and the answer is the deterministic no-context message.
+
+### Upload and deletion behaviour
 
 Upload is synchronous and accepts a single file per request; the UI uploads
-multiple selected files sequentially. Re-uploading identical content replaces the
-existing document's chunks safely (new chunks are upserted first, stale IDs are
-deleted after).
+multiple selected files sequentially. Re-uploading identical bytes is
+content-addressed and idempotent: if the same SHA-256 document already exists for
+the user, ingestion and embedding are skipped. A failed brand-new upload removes
+its partial vectors; a failed replacement cannot destroy the previous working
+version.
 
-## Reliability and error handling
+Deletion validates the 64-character lowercase SHA-256 ID, removes the user's
+vectors for that document, and returns a summary. Original files are temporary
+during ingestion only and are not stored persistently.
 
-- Uploads stream to a temporary file with a hard size limit; the file signature
-  (magic bytes) is checked before ingestion.
-- A failed upload removes partial vectors **only** for a brand-new document, so a
-  failed replacement cannot destroy the previously working version.
-- Duplicate detection: if a document with the same SHA-256 content hash already
-  exists in Qdrant, ingestion and embedding are skipped entirely.
-- Deletion removes vectors from Qdrant. Original files are temporary during
-  ingestion only and are not stored persistently.
-- Every document and chat operation is scoped by the authenticated `user_id`.
-  Qdrant payload indexes on `metadata.user_id` and `metadata.doc_id` make those
-  filters efficient, and retrieval always includes the owner filter.
-- `init_database()` runs at startup so the `users` table is created on a fresh
-  instance. If the database is unreachable the failure is logged and the app
-  still starts, but DB-backed auth requests will fail until it is reachable.
-- Unhandled errors are converted by middleware that sits inside CORS, so browser
-  clients receive the structured error envelope rather than an opaque network
-  error.
-- The LLM is not called when retrieval returns no chunks; the API returns a
-  deterministic "not found in the provided documents" answer.
-- Provider failures are translated to stable codes (`LLM_RATE_LIMIT`,
-  `LLM_TIMEOUT`, `LLM_PROVIDER_ERROR`, `LLM_NOT_CONFIGURED`). Raw provider
-  payloads, secrets, filesystem paths and tracebacks are never returned to
-  clients.
-- All logs go through `utils/logging_config.py`. Log lines include request
-  context (lengths, counts, short doc IDs) but no document contents or keys.
-- The backend health check retries every 5 seconds for up to 3 minutes while
-  Render spins up from cold start.
+### Admin endpoint
 
-## Authentication (frontend integration)
+`GET /api/admin/users` requires a JWT whose user has `role = "admin"`. It returns
+public user fields only (`id`, `email`, `role`, `is_active`). Registration always
+assigns `editor`; there is no HTTP endpoint for creating or promoting an admin.
+Grant the role manually in the database if you need to use this endpoint. See
+[`SECURITY.md`](SECURITY.md) for the operational caveats.
+
+## Authentication and session handling
 
 The API is JWT Bearer based; the backend owns registration, login, hashing and
 authorization. The frontend adds `frontend/login.html` (sign in / create
 account) and guards the dashboard at `frontend/chat.html`.
 
-1. `POST /api/auth/register` sends only `email` and `password`. Password rule is
-   **8–128 characters**, with no complexity policy. The backend assigns the
+1. `POST /api/auth/register` sends only `email` and `password`. Password length
+   is **8–128 characters**, with no complexity policy. The backend assigns the
    role (`editor`); the form never sends or accepts one.
 2. `POST /api/auth/login` returns `access_token`, `token_type: bearer` and the
    public user. `frontend/js/auth.js` persists them through the single storage
@@ -328,19 +435,25 @@ account) and guards the dashboard at `frontend/chat.html`.
 4. `401 Unauthorized` clears the session and redirects to the sign-in page.
    `403 Forbidden` shows an access-denied message without logging the user out.
 5. Logout is frontend-only: it clears the session. No backend logout endpoint
-   exists or is needed.
+   exists or is needed. Tokens are not revoked server-side, so a stolen token
+   remains valid until it expires.
 
-**Token-storage trade-off.** The backend returns the JWT in the response body,
-so the interim frontend keeps it in `localStorage` under
+The JWT contains `sub` (the user ID as a string), `iat` and `exp`. The signing
+algorithm is fixed to HS256, the secret must be at least 32 bytes, and
+`get_current_user()` requires the `sub` user to still exist and be active. There
+is no refresh token.
+
+**Token-storage trade-off.** The backend returns the JWT in the response body, so
+the interim frontend keeps it in `localStorage` under
 `document-chatbot.session`, centralized in `session.js`. `localStorage` is
 readable by JavaScript and is therefore vulnerable to token theft through XSS;
 this is **not** a fully secure cookie replacement. Passwords are never stored,
 tokens are never logged, and tokens are never placed in URLs. Moving to
-HttpOnly + Secure + SameSite cookies would require a backend change and is out
-of scope for this integration.
+HttpOnly + Secure + SameSite cookies would require a backend change and is out of
+scope for this integration.
 
-The marketing pages, tours, `GET /api/health`, registration and login stay
-public; only the document and chat features require authentication.
+The marketing pages, tours, `GET /api/health`, registration and login stay public;
+only the document, chat and admin features require authentication.
 
 ### User storage and per-user isolation
 
@@ -353,34 +466,86 @@ User records live in the `users` table and contain:
 - `is_active` — inactive accounts cannot authenticate.
 - `created_at` — account creation time.
 
-Token expiry is **not** a database column. It is the `exp` claim inside the
-signed JWT (`iat` and `sub` are also in the token). The browser keeps the JWT
-and public user fields in `document-chatbot.session`.
+Token expiry is **not** a database column. It is the `exp` claim inside the signed
+JWT (`iat` and `sub` are also in the token). The browser keeps the JWT and public
+user fields in `document-chatbot.session`.
 
 The deployed user store is **Neon PostgreSQL**, reached with SQLAlchemy and the
 psycopg v3 driver through `postgresql+psycopg://...`. SQLite at
 `data/users.db` remains the automatic fallback when `DATABASE_URL` is unset, so
 local development can run without external database access. The two modes are
-configured only by `DATABASE_URL`; no code change is needed to switch.
+configured only by `DATABASE_URL`; no code change is needed to switch. SQLite is
+not durable on Render and must not be used for production accounts.
 
 Document isolation has two layers:
 
 1. The API derives `user_id` from the validated JWT and passes it to every
-   document/chat service call.
+   document/chat service call. The route never trusts a body-supplied `user_id`.
 2. Each Qdrant chunk stores `metadata.user_id`; upload, list, delete and
    retrieval filters include that field, so one account cannot read or delete
    another account's chunks even when a `doc_id` is known.
 
+## Reliability and error handling
+
+- Uploads stream to a temporary file with a hard size limit; the file signature
+  (magic bytes) is checked before ingestion. Filenames are sanitized to a safe
+  basename and Windows-reserved names are handled.
+- A failed upload removes partial vectors **only** for a brand-new document, so a
+  failed replacement cannot destroy the previously working version.
+- Duplicate detection: if a document with the same SHA-256 content hash already
+  exists for the user in Qdrant, ingestion and embedding are skipped entirely.
+- Deletion removes vectors from Qdrant. Original files are temporary during
+  ingestion only and are not stored persistently.
+- `init_database()` runs at startup so the `users` table is created on a fresh
+  instance. If the database is unreachable the failure is logged and the app
+  still starts, but DB-backed auth requests will fail until it is reachable.
+- Every inbound request is wrapped in a timeout (`HTTP_REQUEST_TIMEOUT_SECONDS`,
+  default 30 seconds) and returns `504 REQUEST_TIMEOUT` when exceeded. Raise this
+  if large uploads or slow provider calls legitimately need more time.
+- Unhandled errors are converted by middleware that sits inside CORS, so browser
+  clients receive the structured error envelope rather than an opaque network
+  error.
+- The LLM is not called when retrieval returns no chunks; the API returns a
+  deterministic "not found in the provided documents" answer.
+- Provider failures are translated to stable codes (`LLM_RATE_LIMIT`,
+  `LLM_TIMEOUT`, `LLM_PROVIDER_ERROR`, `LLM_NOT_CONFIGURED`). Raw provider
+  payloads, secrets, filesystem paths and tracebacks are never returned to
+  clients.
+- All logs go through `utils/logging_config.py`. A redaction filter masks known
+  key prefixes (`sk-`, `gsk_`, `eyJ`, `hf_`). Log lines include request lengths,
+  counts, filenames and short doc IDs, but no document contents or API keys.
+- The frontend's health check polls the backend every 5 seconds for up to 3
+  minutes while Render spins up from a cold start.
+
+## Security
+
+The full policy, threat model and hardening checklist are in
+[`SECURITY.md`](SECURITY.md). Key points:
+
+- The backend validates identity and ownership on every protected operation;
+  frontend route guards are convenience only.
+- Passwords are Argon2-hashed and never returned.
+- JWTs are short-lived but stored in `localStorage`, so XSS remains the main
+  frontend risk.
+- Uploaded documents and model output are untrusted data. The prompt is
+  context-only and citations come from metadata, but prompt injection is not a
+  solved problem.
+- The default `CORS_ALLOW_ORIGINS=["*"]` is for local development. Production
+  must use the exact frontend origin.
+- There is no rate limiting, account lockout, password reset, email verification
+  or account deletion yet. Do not treat this prototype as a hardened
+  multi-tenant production service without addressing those gaps.
+
 ## Tests
 
-The normal suite never touches real Qdrant and never calls Groq or Gemini. It
-uses an in-memory Qdrant client, deterministic fake embeddings and a fake chat
-model.
+Install the full requirements first, then run:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
+The suite is designed to run without real Qdrant, Groq or Gemini: it uses an
+in-memory Qdrant client, deterministic fake embeddings and a fake chat model.
 `pytest.ini` selects `-m "not real_api"` by default, so the opt-in real-provider
 test is skipped. To run it, use a real key:
 
@@ -390,45 +555,75 @@ $env:RUN_REAL_LLM_TESTS = "1"
 Remove-Item Env:RUN_REAL_LLM_TESTS
 ```
 
-Coverage highlights: document upload/list/delete happy paths and validation,
-PDF/DOCX/TXT ingestion, safe chunk replacement, subset retrieval, chat validation,
-LLM rate-limit/timeout/provider mapping, no-context answers, and sanitized error
-responses.
+Coverage intent: document upload/list/delete happy paths and validation,
+PDF/DOCX/TXT ingestion, safe chunk replacement, subset retrieval, chat
+validation, LLM rate-limit/timeout/provider mapping, no-context answers,
+password hashing, and sanitized error responses.
 
-The auth flow is also smoke-tested locally against the SQLite fallback:
-registration, login, `/api/auth/me`, and rejection of protected requests without
-a token.
+> **Known test gap:** the checked-in API tests predate enforced JWT auth for
+> document and chat routes. `tests/conftest.py` does not yet override
+> `get_current_user`, so those tests call protected endpoints without a Bearer
+> token and will receive `401`. Add an auth dependency override or token fixture
+> before treating the suite as a release gate. Some document tests also call
+> `get_all_documents()` without its required `user_id` argument. See
+> [`AGENTS.md`](AGENTS.md#9-testing-and-verification) for the intended fix.
 
-The original milestone scripts and the live Qdrant/Gemini smoke checks live in
+The original milestone scripts and live Qdrant/Gemini smoke checks live in
 `tests/manual/` and are excluded from pytest collection. See
 [`tests/manual/README.md`](tests/manual/README.md).
 
 ## Limitations
 
-- Single-turn chat only; no conversation memory.
-- No rate limiting yet. Authentication and per-user document isolation are
-  implemented, but the JWT is held in browser storage (see above) and frontend
-  route protection is not a security boundary: the backend validates every
-  protected operation.
+- Single-turn chat only; no conversation history or long-term memory.
+- No rate limiting, account lockout, password reset, email verification or
+  account deletion.
+- No admin provisioning flow; the admin role must be granted directly in the
+  database.
+- The JWT is held in browser `localStorage`; XSS can steal it. No HttpOnly
+  cookie session or server-side revocation is implemented.
 - The SQLite fallback writes to the local container filesystem and is not
-  durable on Render. Production must set `DATABASE_URL` to Neon PostgreSQL;
-  local SQLite is for development only.
+  durable on Render. Production must set `DATABASE_URL` to Neon PostgreSQL.
+- No schema migrations yet: startup uses `Base.metadata.create_all()`, which
+  creates missing tables but does not alter existing ones.
 - The Gemini Embedding free tier is limited to 100 embedding requests per minute.
   Large or rapid successive uploads may trigger rate-limit errors.
 - Uploads are synchronous, so large PDFs keep the request open while embeddings
-  run.
+  run; the 30-second inbound timeout may need tuning for large files.
 - Render free tier spins down after 15 minutes of inactivity; the first request
   after a spin-down incurs a cold start (~1 minute).
 - Retrieval is similarity search only: no hybrid keyword search and no reranking.
 - Scanned/image-only PDFs need OCR, which is not implemented.
+- No malware scanning or sandboxed document parsing; PDF/DOCX parsers process
+  untrusted input.
+- The default CORS policy is `["*"]`; production must configure an exact
+  origin. No application-level CSP or security-header policy is configured.
 - The frontend is intentionally framework-free and has no bundler.
+- Assistant answers are rendered from Markdown using `marked` + `DOMPurify`
+  loaded from a CDN. `marked` is unpinned, neither script has an SRI hash, and
+  the no-library fallback inserts raw text via `innerHTML`; treat this as a
+  hardening gap.
 
 ## Next steps
 
-1. Add conversation history with an explicit session store.
-2. Add per-document re-index/repair tooling for interrupted replacements.
-3. Add structured JSON logging and request IDs for production log aggregation.
-4. Add coverage reporting (`pytest-cov`) and a CI workflow.
-5. Move sessions from browser storage to backend-managed HttpOnly cookies.
-6. Add hybrid search combining vector similarity with keyword matching.
-7. Add OCR support for scanned/image-only PDFs.
+1. Add conversation history with an explicit server-side session store.
+2. Add rate limiting/lockout for auth and chat, plus password reset and email
+   verification.
+3. Move sessions from browser storage to backend-managed HttpOnly cookies with
+   CSRF protection and token revocation.
+4. Add database migrations (for example Alembic) before changing the user schema.
+5. Repair the API test suite with auth overrides, add coverage reporting and a CI
+   workflow.
+6. Add hybrid search combining vector similarity with keyword matching, then
+   reranking.
+7. Add OCR support for scanned/image-only PDFs and sandboxed parsing for
+   untrusted files.
+8. Add security headers/CSP and an audit log for admin and sensitive operations.
+9. Pin or self-host `marked`/`DOMPurify`, add SRI, and make the Markdown
+   fallback render plain text instead of raw HTML.
+
+## Engineering decisions
+
+The architecture decision log in [`docs/DECISIONS.md`](docs/DECISIONS.md) records
+why the project uses LCEL, Qdrant, Gemini embeddings, content-hash document IDs,
+owner-scoped vectors, Neon, JWT auth and a static frontend. Update that file
+whenever a decision changes; do not silently drift from the API contract.
