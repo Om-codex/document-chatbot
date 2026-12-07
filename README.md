@@ -303,6 +303,14 @@ old `postgresql+psycopg2://` scheme is no longer supported.
 | `DEFAULT_TOP_K` / `MAX_TOP_K` | `3` / `20` | Retrieval depth |
 | `MAX_QUESTION_LENGTH` | `4000` | Chat question limit |
 | `MAX_SELECTED_DOCUMENTS` | `50` | Subset filter limit |
+| `MEMORY_ENABLED` | `true` | Set to `false` to disable history prompting and long-term memory |
+| `MEMORY_QUERY_REWRITE_ENABLED` | `true` | Adds one Groq call per turn when history exists |
+| `MEMORY_COLLECTION_NAME` | `user_memory_gemini` | Separate from `QDRANT_COLLECTION_NAME`; never point both at one collection |
+| `MEMORY_WINDOW_SIZE` | `6` | Recent messages loaded for context and extraction |
+| `MEMORY_TOP_K` | `10` | Maximum long-term memory candidates |
+| `MEMORY_SCORE_THRESHOLD` | `0.50` | Minimum similarity for memory retrieval |
+| `MEMORY_TOKEN_BUDGET` | `2000` | Shared budget for history + memories |
+| `MEMORY_LONG_TERM_RATIO` | `0.40` | Initial share reserved for long-term memories |
 
 The `JWT_ALGORITHM` value is **not** configurable: `auth/token.py` always uses
 HS256, regardless of an environment variable with that name. Chroma settings are
