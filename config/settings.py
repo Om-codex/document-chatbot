@@ -2,7 +2,7 @@ import os
 
 from pathlib import Path
 
-from pydantic import AliasChoices, Field, SecretStr
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -83,6 +83,37 @@ class Settings(BaseSettings):
     qdrant_distance: str = "Cosine"
     qdrant_upsert_batch_size: int = 100
     qdrant_timeout_seconds: float = 30.0
+
+    # -------------------------------------
+    # Hybrid Memory Configuration
+    # -------------------------------------
+
+    # Memory is best-effort and fail-open. Set to false to disable both the
+    # history prompt and long-term memory retrieval/writes.
+    memory_enabled: bool = True
+
+    # When false, the current question is embedded directly instead of being
+    # rewritten with recent history. Saves one Groq call per turn.
+    memory_query_rewrite_enabled: bool = True
+
+    # Long-term memories live in their own collection. This must never equal
+    # qdrant_collection_name, or memory vectors would mix with document chunks.
+    memory_collection_name: str = "user_memory_gemini"
+
+    # Recent turns loaded for context and memory extraction.
+    memory_window_size: int = 6
+
+    # Long-term memory retrieval depth.
+    memory_top_k: int = 10
+
+    # Minimum similarity score for a memory to be considered relevant.
+    memory_score_threshold: float = 0.50
+
+    # Token budget shared between recent history and long-term memories.
+    memory_token_budget: int = 2000
+
+    # Initial share of the budget reserved for long-term memories.
+    memory_long_term_ratio: float = 0.40
 
     # -------------------------------------
     # HTTP Client Timeouts
