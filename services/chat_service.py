@@ -2,11 +2,20 @@ import logging
 
 from chains.qa_chain import get_qa_chain
 from config.settings import settings
+from database.chat_history import PostgresChatMessageHistory
 from generation.exceptions import (
     LLMError,
     LLMProviderError,
     is_llm_exception,
     translate_llm_error,
+)
+from memory.background import submit_memory_task
+from memory.context import (
+    build_context,
+    format_history,
+    load_recent_messages,
+    load_recent_rows,
+    session_id_for,
 )
 from services.exceptions import (
     ChatValidationError,
@@ -82,6 +91,46 @@ def _ensure_documents_available(user_id: int, doc_ids: list[str] | None) -> None
         )
 
 
+def _persist_turn_and_schedule_memory(
+    *,
+    question: str,
+    answer: str,
+    user_id: int,
+    session_id: str,
+) -> None:
+    """Save a turn and queue background memory extraction.
+
+    Memory is best-effort: persistence or scheduling failures must never fail
+    the chat response.
+    """
+
+    try:
+        history = PostgresChatMessageHistory(session_id, str(user_id))
+        history.add_turn(question=question, answer=answer)
+
+        recent_rows = load_recent_rows(
+            session_id,
+            limit=settings.memory_window_size,
+        )
+        recent_messages = load_recent_messages(
+            session_id,
+            window_size=settings.memory_window_size,
+        )
+
+        submit_memory_task(
+            messages=recent_messages,
+            user_id=str(user_id),
+            session_id=session_id,
+            source_message_ids=[row.id for row in recent_rows],
+        )
+
+    except Exception as exc:
+        logger.warning(
+            "Could not persist the conversation turn or schedule memory: %s",
+            type(exc).__name__,
+        )
+
+
 def chat_with_documents(
     question: str,
     user_id: int,
@@ -114,11 +163,32 @@ def chat_with_documents(
 
     _ensure_documents_available(user_id, normalized_doc_ids)
 
+    session_id = session_id_for(user_id) if settings.memory_enabled else None
+    history_text = "(none)"
+    memories_text = "(none)"
+
+    if session_id is not None:
+        try:
+            memory_context = build_context(
+                question,
+                user_id,
+                session_id=session_id,
+            )
+            history_text = format_history(memory_context.history) or "(none)"
+            memories_text = memory_context.memories_text or "(none)"
+        except Exception as exc:
+            logger.warning(
+                "Memory context unavailable; continuing without it: %s",
+                type(exc).__name__,
+            )
+
     try:
         qa_chain = get_qa_chain(
             doc_ids=normalized_doc_ids,
             k=k,
             user_id=user_id,
+            history_text=history_text,
+            memories_text=memories_text,
         )
     except LLMError:
         raise
@@ -172,6 +242,14 @@ def chat_with_documents(
                     "total_pages": metadata.get("total_pages"),
                 },
             }
+        )
+
+    if session_id is not None:
+        _persist_turn_and_schedule_memory(
+            question=question,
+            answer=answer,
+            user_id=user_id,
+            session_id=session_id,
         )
 
     logger.info(

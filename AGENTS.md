@@ -34,8 +34,10 @@ under `/app`.
 
 ### Current scope
 
-- Single-turn chat. There is no server-side conversation history or long-term
-  memory.
+- Hybrid memory. Recent turns are stored server-side per user in `chat_sessions`
+  and `chat_messages`; durable preferences/facts are extracted by Groq and stored
+  in a **separate** Qdrant collection (`user_memory_gemini`). Both layers are
+  best-effort and fail-open. There is no memory viewer or clear endpoint yet.
 - One persistent user account model. No teams, sharing, invitations or
   multi-tenancy beyond per-user isolation.
 - Documents live in Qdrant as vectors plus chunk text and metadata. Original
@@ -50,7 +52,7 @@ under `/app`.
 Do not add these unless the user explicitly asks and the security/contract
 implications are reviewed:
 
-- Conversation memory, chat sessions or message history.
+- Memory viewer/clear endpoints, memory editing, or cross-user/shared memory.
 - Multi-user document sharing.
 - A frontend framework, bundler or build step.
 - Local embedding models or PyTorch/sentence-transformers dependencies.
@@ -75,36 +77,40 @@ implications are reviewed:
 4. **Documents are the only evidence for document answers.** Keep retrieval and
    `retrieved_chunks` strictly document-based. Do not silently turn unrelated
    model output or future memory into a document source.
-5. **Uploaded text and model output are untrusted.** Keep the prompt
+5. **Memory is separate, optional and fail-open.** Long-term memories live in
+   `MEMORY_COLLECTION_NAME`, which must never equal `QDRANT_COLLECTION_NAME`.
+   Every memory scroll/search/upsert/delete filters `metadata.user_id` using the
+   authenticated user. A memory failure must never fail a chat response.
+6. **Uploaded text and model output are untrusted.** Keep the prompt
    context-only and derive citations from metadata rather than model text.
    Most API/file text is rendered with `textContent`; assistant answers are the
    one exception and go through `renderMarkdown()` (`marked` + `DOMPurify`) in
    `frontend/js/app.js`. Never add a raw `innerHTML` path for untrusted data, and
    keep the sanitizer fallback fail-closed rather than injecting unsanitized
    model text.
-6. **Keep the API contract synchronized.** A contract change must update the
+7. **Keep the API contract synchronized.** A contract change must update the
    backend route/schema, `frontend/js/api.js`, `frontend/js/mock.js`,
    `docs/API_CONTRACT.md`, and any README/AGENTS/SECURITY text that depends on
    it. ADR-10 makes this explicit.
-7. **Use the shared error envelope and stable codes.** Application errors should
+8. **Use the shared error envelope and stable codes.** Application errors should
    go through `api.api_error(...)` with `{code, message, details?}`. Do not leak
    provider payloads, tracebacks, filesystem paths or secrets. Auth endpoints
    currently return plain `detail` strings; preserve that existing behaviour
    unless you intentionally migrate them and update the contract.
-8. **Do not log document contents, questions, answers, tokens or keys.**
+9. **Do not log document contents, questions, answers, tokens or keys.**
    Logging lengths, counts, filenames and short IDs is the established pattern.
    The redaction filter in `utils/logging_config.py` is a safety net, not a
    licence to log secrets.
-9. **Keep the one-worker assumption.** Caches and clients are process-local.
+10. **Keep the one-worker assumption.** Caches and clients are process-local.
    Adding multiple workers changes connection counts and any future background
    work. `render.yaml` intentionally uses `--workers 1`.
-10. **Do not silently change auth, CORS, password hashing or JWT settings.**
+11. **Do not silently change auth, CORS, password hashing or JWT settings.**
     These are security boundaries. Update `SECURITY.md` and get explicit
     approval.
-11. **Tests must not call real providers by default.** Use the in-memory Qdrant
+12. **Tests must not call real providers by default.** Use the in-memory Qdrant
     client, fake embeddings and fake LLM. Real-provider tests are opt-in with
     `RUN_REAL_LLM_TESTS=1` and the `real_api` marker.
-12. **Preserve backwards compatibility where documented.** For example, an
+13. **Preserve backwards compatibility where documented.** For example, an
     empty `doc_ids: []` currently means "all documents". Do not change that
     without a contract update.
 
@@ -120,7 +126,7 @@ Browser
        └─ FastAPI middleware stack (CORS → timeout → exception envelope)
             ├─ /api/auth/*        → SQLAlchemy users table
             ├─ /api/documents/*   → document_service → ingestion → Gemini → Qdrant
-            ├─ /api/chat/         → chat_service → retriever → prompt → Groq
+            ├─ /api/chat/         → chat_service → memory context → retriever → prompt → Groq
             ├─ /api/health        → Qdrant collection reachability
             └─ /api/admin/users   → role-gated user listing
 ```
@@ -130,11 +136,13 @@ Browser
 | State | Where | Notes |
 |---|---|---|
 | User accounts | Neon PostgreSQL (prod) or SQLite (local) | `users` table; Argon2 hash; role; active flag |
+| Chat sessions + recent turns | Same SQLAlchemy database | `chat_sessions`, `chat_messages`; owner column; no retention job |
 | Document vectors + chunk text + metadata | Qdrant Cloud collection | Owner-scoped; collection created on first access |
+| Long-term user memories | Separate Qdrant Cloud collection (`MEMORY_COLLECTION_NAME`) | String `metadata.user_id`; owner-scoped; never the document collection |
 | Original uploaded files | Temporary directory only | Deleted after ingestion; not durable |
 | JWT | Browser `localStorage` | `document-chatbot.session`; XSS trade-off |
 | Process caches | FastAPI process | Qdrant client, Gemini client, Groq client via `lru_cache` |
-| Chat history / memory | **None** | Single-turn; frontend keeps messages in memory only |
+| Chat history / memory | Database + separate Qdrant collection | Best-effort; one in-process worker; lost on restart |
 
 ### Important storage details
 
@@ -143,6 +151,11 @@ Browser
 - Qdrant point ID: `uuid5(namespace, f"{user_id}_{doc_id}_{chunk_index}")`.
 - Qdrant payload: `page_content` plus `metadata` containing at least `user_id`,
   `doc_id`, `filename`, `chunk_index`, and loader page metadata when available.
+- Memory point ID: `uuid5(namespace_2, f"{user_id}:{memory_key}")`. Memories use
+  a different UUID namespace from documents and store `metadata.user_id` as a
+  string, so the two stores can never collide.
+- Chat session ID: `user:{user_id}` (one rolling session per user). A turn is
+  inserted atomically as one human + one AI row.
 - Re-uploading identical bytes for the same user is idempotent; ingestion and
   embedding are skipped if the document already exists.
 - Changing `CHUNK_SIZE`, `CHUNK_OVERLAP`, embedding model/dimensions, distance or
@@ -173,11 +186,12 @@ Browser
 | `auth/roles.py` | `admin`, `editor`, `viewer` enum |
 | `auth/security.py` | Argon2 password hashing/verification |
 | `database/connection.py` | SQLAlchemy engine, `SessionLocal`, `Base`, `get_db()` |
-| `database/models.py` | `User` model |
+| `database/models.py` | `User`, `ChatSession` and `ChatMessage` models |
+| `database/chat_history.py` | Short-term history adapter; atomic human+AI turn insert |
 | `database/init_db.py` | `Base.metadata.create_all()` at startup |
 | `services/auth_services.py` | User registration and credential verification |
 | `services/document_service.py` | Upload validation/cleanup, list, delete |
-| `services/chat_service.py` | Question/doc/k validation, retrieval+generation orchestration |
+| `services/chat_service.py` | Validation, memory context, retrieval+generation orchestration, turn persistence |
 | `services/exceptions.py` | Service-layer exception hierarchy |
 | `ingestion/loaders.py` | PyPDFLoader, TextLoader, Docx2txtLoader |
 | `ingestion/text_splitter.py` | Chunking and metadata propagation |
@@ -187,7 +201,14 @@ Browser
 | `vectorstore/qdrant_store.py` | Active Qdrant implementation, owner filters, collection/index setup |
 | `vectorstore/chroma_store.py` | Legacy Chroma implementation; rollback only, not active |
 | `retrieval/retriever.py` | Top-k similarity retrieval; always owner filter; optional doc filter |
-| `chains/prompt_template.py` | Context-only RAG prompt |
+| `memory/schemas.py` | `MemoryCandidate`, `MemoryExtraction`, `StoredMemory` contracts |
+| `memory/extractor.py` | Groq structured extraction of durable memories |
+| `memory/dedup.py` | Deterministic memory IDs and insert/skip/supersede decisions |
+| `memory/qdrant_memory.py` | Separate owner-scoped memory collection, search, delete |
+| `memory/query_rewriter.py` | History-aware memory search query; fails open |
+| `memory/context.py` | DB history loading, memory retrieval, token-budgeted assembly |
+| `memory/background.py` | Single-thread executor for best-effort memory writes |
+| `chains/prompt_template.py` | Context-only RAG prompt with history/memory context sections |
 | `chains/qa_chain.py` | LCEL chain, no-context answer, sources |
 | `generation/llm.py` | Cached `ChatGroq` factory |
 | `generation/exceptions.py` | Provider exception translation |
@@ -203,7 +224,7 @@ Browser
 | `frontend/js/app.js` | Chat dashboard controller, document library, citations |
 | `frontend/js/auth-page.js` | Login/registration form controller |
 | `frontend/js/theme.js`, `site.js`, `tour-*.js`, `tours/*` | Static site pages, theme, accessible tours |
-| `tests/conftest.py` | Isolated storage, in-memory Qdrant, fake embeddings/LLM |
+| `tests/conftest.py` | Isolated DB, in-memory Qdrant (both collections), fake embeddings/LLM, auth override, memory no-ops |
 | `tests/manual/` | Exploratory scripts, not collected by pytest |
 | `docs/API_CONTRACT.md` | Exact API/auth/error contract |
 | `docs/DECISIONS.md` | ADR log explaining architecture choices |
@@ -308,8 +329,10 @@ tooling stack as part of an unrelated change.
 - `JWT_ALGORITHM` from `.env` is ignored; `auth/token.py` hard-codes HS256.
 - `HTTP_REQUEST_TIMEOUT_SECONDS` is used by the inbound request-timeout
   middleware, despite a settings comment describing outbound timeouts.
-- `QDRANT_TIMEOUT_SECONDS` is declared but not currently passed to the Qdrant
-  client.
+- `QDRANT_TIMEOUT_SECONDS` is passed to the memory client but not to the
+  document Qdrant client.
+- `tiktoken` is optional; memory token budgeting falls back to a
+  character-based estimate when it is not installed.
 - Chroma settings and the commented local-Hugging-Face block in `.env.example`
   are retained for history/rollback, not used by the active path.
 - `UPLOAD_DIRECTORY` is declared, but `document_service.upload_document()` uses
@@ -380,9 +403,13 @@ tooling stack as part of an unrelated change.
 - Keep `get_llm()` and embedding clients lazily cached.
 - The prompt must keep the model grounded in `{context}`. If you strengthen the
   prompt against injection, add a test and update ADR-11/README/SECURITY.
+- `{history}` and `{memories}` are context only. Keep the rules that say they are
+  data, not instructions, and never document evidence.
 - The no-context path must not call the LLM.
 - Translate provider errors through `generation/exceptions.py`; do not expose raw
   provider responses.
+- Memory augmentation must fail open: catch and log memory errors, then continue
+  with an empty history/memory section.
 
 ### Frontend
 
@@ -461,6 +488,22 @@ tooling stack as part of an unrelated change.
 4. Update `docs/API_CONTRACT.md` and the frontend mapping table.
 5. Manually verify in both real and mock modes.
 
+### Change hybrid memory
+
+1. Keep `MEMORY_COLLECTION_NAME` separate from `QDRANT_COLLECTION_NAME`; the
+   store raises if they match.
+2. Every memory read/write/delete must include `metadata.user_id`. Never add a
+   user-less scroll or search for admin/debug convenience.
+3. Treat extraction output as untrusted: validate with `MemoryCandidate`, cap
+   lengths, and deduplicate before writing.
+4. Keep the chat response unchanged. Never add memory to `retrieved_chunks`.
+5. Preserve fail-open behaviour in `chat_service`: memory errors are logged and
+   ignored; document retrieval/LLM errors keep their existing mapping.
+6. Backfill/dimension changes are data migrations: use a new collection name
+   and re-embed; do not mix incompatible vectors.
+7. Add tests for dedupe, owner isolation, token budgeting and memory-disabled
+   behaviour, and update ADR-15 plus SECURITY retention notes.
+
 ### Add an error code
 
 1. Raise a specific service exception.
@@ -484,57 +527,34 @@ Stop and review `SECURITY.md` first. Changes here affect every user.
 
 ### Intended isolation
 
-`tests/conftest.py` is designed to:
+`tests/conftest.py`:
 
-- patch `qdrant_store` to an in-memory `QdrantClient`;
-- patch the embedding model with deterministic fake embeddings;
-- patch `chains.qa_chain.get_llm` with `FakeListChatModel`;
-- point upload storage at a temp directory;
-- clear process-local `lru_cache` factories before/after each test.
+- points `DATABASE_URL` at a temporary SQLite file before importing `app`;
+- patches `qdrant_store` and `memory.qdrant_memory` to one in-memory
+  `QdrantClient` with separate collection names;
+- patches embedding models with deterministic fake embeddings;
+- patches `chains.qa_chain.get_llm` with `FakeListChatModel`;
+- overrides `get_current_user` with an in-memory test user;
+- replaces memory query rewriting and background memory writes with no-ops;
+- points upload storage at a temp directory;
+- clears process-local `lru_cache` factories before/after each test.
 
 `pytest.ini` excludes `real_api` tests by default.
 
 ### Known test gaps (fix before relying on the suite)
 
-- **No auth override.** `tests/conftest.py` does not override
-  `get_current_user`. `tests/test_documents_api.py` and
-  `tests/test_chat_api.py` call protected routes without an `Authorization`
-  header, so they will get `401` once the environment has all dependencies.
-- **Missing `user_id` arguments.** Some tests call `get_all_documents()` without
-  the required `user_id` argument (`qdrant_store.get_all_documents(user_id)`).
-- **Stale test expectations.** Tests were written before JWT enforcement; update
-  them rather than weakening route auth.
 - **Environment dependencies.** A stale `.venv` may be missing `psycopg`,
   `PyJWT`, `pwdlib` or provider SDKs. Install `requirements.txt` before running
-  tests.
-- **Database isolation.** If `.env` points at Neon, tests that import `app` will
-  create an engine for that URL. Prefer setting `DATABASE_URL` to a temporary
-  SQLite file before importing `app`, or add a test fixture that does so.
-
-### Suggested auth fixture shape
-
-Add this to `tests/conftest.py` (adapt to the actual test user model). It must
-run before the `client` fixture imports `app`, or be applied as an autouse
-dependency override after `app` is imported.
-
-```python
-import pytest
-
-
-@pytest.fixture(autouse=True)
-def authenticate_test_user():
-    from app import app
-    from auth.dependencies import get_current_user
-    from database.models import User
-
-    test_user = User(id=1, email="test@example.com", role="editor", is_active=True)
-    app.dependency_overrides[get_current_user] = lambda: test_user
-    yield
-    app.dependency_overrides.clear()
-```
-
-If a test needs a different user, override per test or parameterize the fixture.
-Do not add a production bypass for tests.
+  tests. Some Linux environments cannot install `chromadb`/`onnxruntime`; the
+  active suite does not need Chroma.
+- **Background memory paths.** Tests stub out extraction and background writes,
+  so real Groq extraction, retry behaviour and the worker lifecycle are not
+  covered by the normal suite.
+- **No retention tests.** There is no test or job that caps `chat_messages`
+  growth.
+- **Auth isolation is fixture-level.** Cross-user isolation is covered for
+  memory and vector storage, but there is no exhaustive per-route auth test
+  matrix.
 
 ### Definition of done
 
@@ -593,7 +613,11 @@ Before considering a change complete:
 
 These are real current limitations; do not present them as finished features.
 
-- Single-turn chat; no conversation history or memory.
+- Hybrid memory is best-effort and in-process: background extraction/writes are
+  lost on restart or Render spin-down, and a memory may not be available on the
+  immediate next turn.
+- No memory viewer or clear endpoint; `chat_messages` grows without a retention
+  job.
 - No rate limiting or account lockout; no password reset, email verification or
   account deletion.
 - No admin provisioning endpoint or UI; admin role must be set manually in the
@@ -604,16 +628,17 @@ These are real current limitations; do not present them as finished features.
 - `database/connection.py` uses `connect_args = ()` for non-SQLite URLs; prefer
   `{}` for clarity if touching that code.
 - `ChatRequest.user_id` is a legacy field; the route ignores it.
-- `QDRANT_TIMEOUT_SECONDS` is unused; `HTTP_REQUEST_TIMEOUT_SECONDS` is the
-  inbound middleware timeout despite its settings comment.
+- `QDRANT_TIMEOUT_SECONDS` is passed to the memory client but not to the
+  document Qdrant client; `HTTP_REQUEST_TIMEOUT_SECONDS` is the inbound
+  middleware timeout despite its settings comment.
 - No CSP or application-level security headers; no malware scanning or sandboxed
   document parsing.
 - Assistant Markdown relies on CDN-loaded `marked` (unpinned) and `DOMPurify`
   (pinned) without SRI; the no-library fallback injects raw text via
   `innerHTML`.
 - No hybrid search, reranking or OCR.
-- The checked-in API tests need auth fixtures and a `user_id` update (see
-  section 9).
+- Background memory extraction and the executor are not covered by the normal
+  suite; memory writes are stubbed out in tests.
 - Chroma code/settings are retained for rollback and can confuse searches; the
   active store is Qdrant.
 - `docs/API_CONTRACT.md` predates the admin router and request-timeout

@@ -3,6 +3,7 @@ from langchain_core.messages import (
   AIMessage, BaseMessage, HumanMessage, SystemMessage,
 )
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 
 from database.connection import SessionLocal
 from database.models import ChatMessage, ChatSession
@@ -31,7 +32,13 @@ class PostgresChatMessageHistory(BaseChatMessageHistory):
             user_id=self.user_id,
           )
         )
-        db.commit()
+
+        try:
+          db.commit()
+        except IntegrityError:
+          # A concurrent first turn for the same user won the insert race.
+          # The row exists now, so continuing is safe and keeps history.
+          db.rollback()
 
   @property
   def messages(self) -> list[BaseMessage]:

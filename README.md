@@ -10,9 +10,10 @@ on Cloudflare Workers.
 - Working guide for coding agents: [`AGENTS.md`](AGENTS.md)
 - Security policy and threat model: [`SECURITY.md`](SECURITY.md)
 
-> **Current scope:** authenticated, single-turn document question answering.
-> Conversation history and long-term memory are not implemented yet. See
-> [Limitations](#limitations).
+> **Current scope:** authenticated document question answering with hybrid
+> memory: recent turns are stored in the app database and durable user
+> preferences are stored in a separate Qdrant collection. Document chunks remain
+> the only answer evidence. See [Limitations](#limitations).
 
 ## What it does
 
@@ -24,6 +25,9 @@ on Cloudflare Workers.
   stores vectors plus metadata in Qdrant Cloud.
 - Answers questions using only the authenticated user's retrieved chunks, and
   returns the source chunks with filename and page metadata.
+- Remembers recent conversation turns per user and extracts durable preferences
+  into a separate Qdrant collection. Memory is best-effort, owner-scoped and
+  never replaces document evidence.
 - Scopes every document and chat operation to the authenticated user. A guessed
   `doc_id` cannot be used to read or delete another account's chunks.
 - Exposes a cheap public health endpoint and a consistent error envelope for
@@ -38,6 +42,7 @@ on Cloudflare Workers.
 | Authentication | JWT Bearer tokens (PyJWT, fixed HS256) with Argon2 password hashing (pwdlib) |
 | User database | Neon PostgreSQL via SQLAlchemy + psycopg v3 (`postgresql+psycopg://`); SQLite fallback for local development |
 | Vector store | Qdrant Cloud (768-dim, Cosine distance, per-user metadata filters) |
+| Memory | Recent turns in SQLAlchemy (Neon/SQLite); long-term memories in a separate Qdrant collection |
 | Chat model | Groq `openai/gpt-oss-20b` (temperature 0, 2 retries) |
 | Embeddings | Google Gemini `gemini-embedding-2` API (768-dim, normalized) |
 | Frontend | Plain HTML, CSS, JavaScript (no build step) |
@@ -56,7 +61,7 @@ Browser (Cloudflare Workers, or /app in development)
 FastAPI (Render)
    ├── /api/auth        → SQLAlchemy → Neon PostgreSQL / local SQLite
    ├── /api/documents   → loader → splitter → Gemini embeddings → Qdrant
-   ├── /api/chat        → Qdrant retrieval → grounded prompt → Groq → answer + sources
+   ├── /api/chat        → memory (history + memories) → Qdrant retrieval → grounded prompt → Groq → answer + sources
    ├── /api/health      → Qdrant reachability only
    ├── /api/admin       → admin-only user listing
    └── /app             → static frontend mount (declared last)
@@ -91,7 +96,8 @@ document-chatbot/
 ├── database/
 │   ├── connection.py          # SQLAlchemy engine/session (psycopg or SQLite)
 │   ├── init_db.py             # creates tables at application startup
-│   └── models.py              # User model (id, email, hash, role, active, created_at)
+│   ├── chat_history.py        # short-term conversation storage (atomic turns)
+│   └── models.py              # User, ChatSession and ChatMessage models
 ├── services/
 │   ├── auth_services.py       # user registration and credential checks
 │   ├── document_service.py    # upload, list, delete, cleanup
@@ -109,6 +115,14 @@ document-chatbot/
 │   ├── qdrant_store.py        # active Qdrant Cloud wrapper
 │   └── chroma_store.py        # legacy Chroma implementation (rollback only)
 ├── retrieval/retriever.py     # top-k retrieval with owner + optional doc filters
+├── memory/
+│   ├── schemas.py             # memory data contracts
+│   ├── extractor.py           # Groq structured memory extraction
+│   ├── dedup.py               # insert / skip / supersede decisions
+│   ├── qdrant_memory.py       # separate owner-scoped memory collection
+│   ├── query_rewriter.py      # history-aware memory search query
+│   ├── context.py             # token-budgeted history + memory assembly
+│   └── background.py          # single-thread memory write worker
 ├── chains/
 │   ├── prompt_template.py     # grounded, context-only prompt
 │   └── qa_chain.py            # LCEL chain and no-context answer
@@ -154,6 +168,7 @@ document-chatbot/
     ├── test_error_handling.py
     ├── test_gemini_embedding.py
     ├── test_password_hashing.py
+    ├── test_memory.py         # hybrid memory, dedupe, budgeting, isolation
     ├── test_real_llm.py       # opt-in real Groq test
     └── manual/                # exploratory scripts (not collected)
 ```
@@ -399,8 +414,9 @@ from the validated JWT.
 
 The response contains `answer`, `total_chunks_retrieved`, and
 `retrieved_chunks` (chunk content plus `metadata.user_id`, `doc_id`, `filename`,
-`chunk_index`, `page`, `page_number`, `page_label`, and `total_pages`). There is
-no conversation history in v1. `retrieved_chunks` may be empty; the LLM is then
+`chunk_index`, `page`, `page_number`, `page_label`, and `total_pages`). Recent
+turns and long-term memories are added server-side as prompt context only; the
+request body is unchanged. `retrieved_chunks` may be empty; the LLM is then
 skipped and the answer is the deterministic no-context message.
 
 ### Upload and deletion behaviour
@@ -504,9 +520,10 @@ Document isolation has two layers:
   exists for the user in Qdrant, ingestion and embedding are skipped entirely.
 - Deletion removes vectors from Qdrant. Original files are temporary during
   ingestion only and are not stored persistently.
-- `init_database()` runs at startup so the `users` table is created on a fresh
-  instance. If the database is unreachable the failure is logged and the app
-  still starts, but DB-backed auth requests will fail until it is reachable.
+- `init_database()` runs at startup so the `users`, `chat_sessions` and
+  `chat_messages` tables are created on a fresh instance. If the database is
+  unreachable the failure is logged and the app still starts, but DB-backed auth
+  and memory requests will fail until it is reachable.
 - Every inbound request is wrapped in a timeout (`HTTP_REQUEST_TIMEOUT_SECONDS`,
   default 30 seconds) and returns `504 REQUEST_TIMEOUT` when exceeded. Raise this
   if large uploads or slow provider calls legitimately need more time.
@@ -566,15 +583,12 @@ Remove-Item Env:RUN_REAL_LLM_TESTS
 Coverage intent: document upload/list/delete happy paths and validation,
 PDF/DOCX/TXT ingestion, safe chunk replacement, subset retrieval, chat
 validation, LLM rate-limit/timeout/provider mapping, no-context answers,
-password hashing, and sanitized error responses.
+hybrid-memory dedupe/budgeting/owner isolation, password hashing, and sanitized
+error responses.
 
-> **Known test gap:** the checked-in API tests predate enforced JWT auth for
-> document and chat routes. `tests/conftest.py` does not yet override
-> `get_current_user`, so those tests call protected endpoints without a Bearer
-> token and will receive `401`. Add an auth dependency override or token fixture
-> before treating the suite as a release gate. Some document tests also call
-> `get_all_documents()` without its required `user_id` argument. See
-> [`AGENTS.md`](AGENTS.md#9-testing-and-verification) for the intended fix.
+The suite overrides JWT auth in `tests/conftest.py`, points the database at a
+temporary SQLite file, isolates both Qdrant collections, and replaces memory
+extraction and background writes with no-ops. It never calls real providers.
 
 The original milestone scripts and live Qdrant/Gemini smoke checks live in
 `tests/manual/` and are excluded from pytest collection. See
@@ -582,7 +596,13 @@ The original milestone scripts and live Qdrant/Gemini smoke checks live in
 
 ## Limitations
 
-- Single-turn chat only; no conversation history or long-term memory.
+- Hybrid memory is best-effort. Background extraction and writes run in one
+  in-process thread, so queued work is lost on restart or Render spin-down, and a
+  newly extracted memory may not be available on the immediate next turn.
+- Memory adds one Groq call for query rewriting when history exists, plus one
+  background extraction call. Groq and Gemini free-tier limits still apply.
+- There is no HTTP endpoint yet to view or clear stored conversation history or
+  long-term memories.
 - No rate limiting, account lockout, password reset, email verification or
   account deletion.
 - No admin provisioning flow; the admin role must be granted directly in the
@@ -613,7 +633,7 @@ The original milestone scripts and live Qdrant/Gemini smoke checks live in
 
 ## Next steps
 
-1. Add conversation history with an explicit server-side session store.
+1. Add history/memory viewer and clear endpoints plus UI controls.
 2. Add rate limiting/lockout for auth and chat, plus password reset and email
    verification.
 3. Move sessions from browser storage to backend-managed HttpOnly cookies with

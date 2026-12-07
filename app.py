@@ -17,6 +17,7 @@ from api.routes.auth import router as auth_router
 from api.routes.admin import router as admin_router
 from config.settings import settings
 from database.init_db import init_database
+from memory.background import shutdown_memory_executor
 from utils.logging_config import configure_logging
 
 configure_logging(settings.log_level)
@@ -28,10 +29,13 @@ logger = logging.getLogger(__name__)
 async def lifespan(_: FastAPI):
     logger.info("Starting %s v%s", settings.app_name, settings.app_version)
     logger.info(
-        "Configuration loaded: llm_model=%s embedding_model=%s collection=%s",
+        "Configuration loaded: llm_model=%s embedding_model=%s collection=%s "
+        "memory_enabled=%s memory_collection=%s",
         settings.llm_model,
         settings.gemini_embedding_model,
         settings.qdrant_collection_name,
+        settings.memory_enabled,
+        settings.memory_collection_name,
     )
 
     try:
@@ -49,6 +53,7 @@ async def lifespan(_: FastAPI):
 
     yield
 
+    shutdown_memory_executor()
     logger.info("Shutting down %s", settings.app_name)
 
 

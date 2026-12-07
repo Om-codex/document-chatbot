@@ -14,11 +14,17 @@ from vectorstore.qdrant_store import (
 )
 
 
-def make_chunks(doc_id: str, filename: str, texts: list[str]) -> list[Document]:
+def make_chunks(
+    doc_id: str,
+    filename: str,
+    texts: list[str],
+    user_id: int = 1,
+) -> list[Document]:
     return [
         Document(
             page_content=text,
             metadata={
+                "user_id": user_id,
                 "doc_id": doc_id,
                 "filename": filename,
                 "chunk_index": index,
@@ -33,14 +39,18 @@ def test_add_and_list_documents(isolated_storage):
 
     ids = add_documents(chunks)
 
-    assert ids == [f"{'a' * 64}_0", f"{'a' * 64}_1", f"{'a' * 64}_2"]
-    documents = get_all_documents()
+    assert ids == [
+        f"1_{'a' * 64}_0",
+        f"1_{'a' * 64}_1",
+        f"1_{'a' * 64}_2",
+    ]
+    documents = get_all_documents(1)
     assert len(documents) == 1
     assert documents[0]["doc_id"] == "a" * 64
     assert documents[0]["filename"] == "alpha.txt"
     assert documents[0]["total_chunks"] == 3
-    assert document_exists("a" * 64)
-    assert count_document_chunks("a" * 64) == 3
+    assert document_exists(1, "a" * 64)
+    assert count_document_chunks(1, "a" * 64) == 3
     assert is_collection_available()
 
 
@@ -50,7 +60,7 @@ def test_replacing_with_fewer_chunks_removes_stale_chunks(isolated_storage):
 
     add_documents(make_chunks(doc_id, "beta.txt", ["replacement"]))
 
-    assert count_document_chunks(doc_id) == 1
+    assert count_document_chunks(1, doc_id) == 1
 
 
 def test_replacing_with_more_chunks_adds_new_chunks(isolated_storage):
@@ -59,7 +69,7 @@ def test_replacing_with_more_chunks_adds_new_chunks(isolated_storage):
 
     add_documents(make_chunks(doc_id, "gamma.txt", ["one", "two", "three"]))
 
-    assert count_document_chunks(doc_id) == 3
+    assert count_document_chunks(1, doc_id) == 3
 
 
 def test_delete_document_vectors_only_removes_selected_document(isolated_storage):
@@ -68,19 +78,19 @@ def test_delete_document_vectors_only_removes_selected_document(isolated_storage
     add_documents(make_chunks(first_id, "first.txt", ["first content"]))
     add_documents(make_chunks(second_id, "second.txt", ["second content"]))
 
-    deleted = delete_documents(first_id)
+    deleted = delete_documents(1, first_id)
 
     assert deleted == 1
-    assert not document_exists(first_id)
-    assert document_exists(second_id)
-    assert {document["doc_id"] for document in get_all_documents()} == {second_id}
+    assert not document_exists(1, first_id)
+    assert document_exists(1, second_id)
+    assert {document["doc_id"] for document in get_all_documents(1)} == {second_id}
 
 
 def test_retriever_searches_all_documents(isolated_storage):
     add_documents(make_chunks("f" * 64, "alpha.txt", ["alpha caching content"]))
     add_documents(make_chunks("g" * 64, "beta.txt", ["beta database content"]))
 
-    results = get_retriever(k=10).invoke("alpha caching")
+    results = get_retriever(k=10, user_id=1).invoke("alpha caching")
 
     assert results
     assert {document.metadata["doc_id"] for document in results} <= {"f" * 64, "g" * 64}
@@ -92,7 +102,7 @@ def test_retriever_filters_selected_documents(isolated_storage):
     add_documents(make_chunks(first_id, "alpha.txt", ["alpha caching content"]))
     add_documents(make_chunks(second_id, "beta.txt", ["beta database content"]))
 
-    results = get_retriever(k=10, doc_ids=[first_id]).invoke("caching database")
+    results = get_retriever(k=10, doc_ids=[first_id], user_id=1).invoke("caching database")
 
     assert results
     assert all(document.metadata["doc_id"] == first_id for document in results)
@@ -110,7 +120,7 @@ def test_add_documents_rejects_mixed_documents(isolated_storage):
     with pytest.raises(ValueError, match="same document"):
         add_documents(chunks)
 
-    assert get_all_documents() == []
+    assert get_all_documents(1) == []
 
 
 def test_add_documents_rejects_empty_list(isolated_storage):

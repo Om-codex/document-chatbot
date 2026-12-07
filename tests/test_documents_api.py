@@ -59,7 +59,7 @@ def test_upload_pdf_document(client, upload_document):
     assert payload["filename"] == "paper.pdf"
     assert payload["total_chunks"] >= 1
 
-    documents = get_all_documents()
+    documents = get_all_documents(1)
     assert documents[0]["total_pages"] == 1
 
 
@@ -133,7 +133,7 @@ def test_loader_failure_cleans_up(client, upload_document, isolated_storage, mon
     response = upload_document("notes.txt", b"valid text", "text/plain")
 
     assert response.status_code == 500
-    assert get_all_documents() == []
+    assert get_all_documents(1) == []
 
 
 def test_vector_insert_failure_cleans_up(client, upload_document, isolated_storage, monkeypatch):
@@ -162,7 +162,7 @@ def test_partial_vector_insert_failure_is_rolled_back(
     response = upload_document("notes.txt", b"valid text", "text/plain")
 
     assert response.status_code == 503
-    assert get_all_documents() == []
+    assert get_all_documents(1) == []
 
 
 def test_delete_document(client, indexed_txt, isolated_storage):

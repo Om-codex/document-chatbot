@@ -8,6 +8,7 @@ used by the normal suite.
 import hashlib
 import os
 import re
+import tempfile
 from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
@@ -25,8 +26,17 @@ if os.getenv("RUN_REAL_LLM_TESTS") != "1":
     os.environ["GROQ_API_KEY"] = "test-key"
 os.environ.setdefault("LOG_LEVEL", "WARNING")
 
+# Never let the suite write to a Neon database configured in .env.
+_TEST_DB_DIR = tempfile.mkdtemp(prefix="document-chatbot-tests-")
+os.environ["DATABASE_URL"] = f"sqlite:///{_TEST_DB_DIR}/users.db"
+
 from embeddings.embedding_model import get_embedding_model  # noqa: E402
 from generation.llm import get_llm  # noqa: E402
+from memory import context as memory_context  # noqa: E402
+from memory import qdrant_memory as memory_qdrant  # noqa: E402
+from memory.extractor import get_extraction_chain  # noqa: E402
+from memory.query_rewriter import get_query_rewriter  # noqa: E402
+from services import chat_service  # noqa: E402
 from services import document_service  # noqa: E402
 from vectorstore import qdrant_store  # noqa: E402
 
@@ -129,20 +139,29 @@ def reset_process_caches():
     get_embedding_model.cache_clear()
     get_llm.cache_clear()
     qdrant_store.get_vector_store.cache_clear()
+    memory_qdrant.get_qdrant_client.cache_clear()
+    get_extraction_chain.cache_clear()
+    get_query_rewriter.cache_clear()
+    memory_context._get_encoding.cache_clear()
 
     yield
 
     get_embedding_model.cache_clear()
     get_llm.cache_clear()
     qdrant_store.get_vector_store.cache_clear()
+    memory_qdrant.get_qdrant_client.cache_clear()
+    get_extraction_chain.cache_clear()
+    get_query_rewriter.cache_clear()
+    memory_context._get_encoding.cache_clear()
 
 
 @pytest.fixture
 def isolated_storage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """Point the vector store and upload directory at temporary paths."""
+    """Point the vector store, memory store and upload directory at temp paths."""
 
     fake_embeddings = DeterministicFakeEmbeddings()
     collection_name = f"test_collection_{uuid4().hex}"
+    memory_collection_name = f"test_memory_{uuid4().hex}"
 
     # In-memory Qdrant keeps the suite independent of Qdrant Cloud credentials
     # and network access while exercising the real vector-store code paths.
@@ -152,6 +171,21 @@ def isolated_storage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(qdrant_store, "COLLECTION_NAME", collection_name)
     monkeypatch.setattr(qdrant_store, "VECTOR_SIZE", fake_embeddings.size)
     monkeypatch.setattr(qdrant_store, "_get_qdrant_client", lambda: qdrant_client)
+
+    # Long-term memory uses its own collection and client. Reuse the same
+    # in-memory client and fake embeddings so no real provider is called.
+    monkeypatch.setattr(memory_qdrant, "COLLECTION_NAME", memory_collection_name)
+    monkeypatch.setattr(memory_qdrant, "VECTOR_SIZE", fake_embeddings.size)
+    monkeypatch.setattr(memory_qdrant, "get_qdrant_client", lambda: qdrant_client)
+    monkeypatch.setattr(memory_context, "get_embedding_model", lambda: fake_embeddings)
+    monkeypatch.setattr(
+        memory_context,
+        "rewrite_query",
+        lambda question, history, max_history=4: question,
+    )
+
+    # Background extraction would call Groq and Gemini; keep it a no-op.
+    monkeypatch.setattr(chat_service, "submit_memory_task", lambda **_: None)
 
     monkeypatch.setattr(document_service, "UPLOAD_DIR", tmp_path / "uploads")
     monkeypatch.setattr(document_service, "ALLOWED_EXTENSIONS", {".pdf", ".docx", ".txt"})
@@ -174,9 +208,32 @@ def fake_llm(monkeypatch: pytest.MonkeyPatch):
     return model
 
 
+@pytest.fixture(autouse=True)
+def authenticate_test_user():
+    """Override JWT auth so protected routes are exercised without real tokens."""
+
+    from app import app
+    from auth.dependencies import get_current_user
+    from database.models import User
+
+    test_user = User(
+        id=1,
+        email="test@example.com",
+        hashed_password="not-used",
+        role="editor",
+        is_active=True,
+    )
+
+    app.dependency_overrides[get_current_user] = lambda: test_user
+
+    yield
+
+    app.dependency_overrides.clear()
+
+
 @pytest.fixture
 def client(isolated_storage, fake_llm):
-    """FastAPI TestClient wired to the isolated storage and fake LLM."""
+    """FastAPI TestClient wired to isolated storage and a fake LLM."""
 
     from app import app
 

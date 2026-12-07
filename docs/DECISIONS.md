@@ -294,3 +294,37 @@ keeps offline development possible without a remote database.
 dashboard (`render.yaml` declares them with `sync: false`). A database outage is
 logged but does not stop startup; DB-backed auth requests fail until it recovers.
 Production must use Neon — the SQLite fallback is not durable.
+
+---
+
+## ADR-15 — Hybrid memory: database history plus a separate Qdrant collection
+
+**Decision:** chat has two memory layers. Recent human/AI turns are stored in the
+new `chat_sessions` and `chat_messages` tables and loaded per authenticated user.
+Durable facts and preferences are extracted by Groq, embedded by Gemini and stored
+in a **separate** Qdrant collection (`MEMORY_COLLECTION_NAME`, default
+`user_memory_gemini`). Memory writes run in a single background thread; memory
+reads run synchronously before generation and fail open.
+
+**Why:** recent turns make follow-up questions coherent, while long-term memories
+personalize answers across sessions without resending a large transcript.
+Keeping memories in their own collection preserves the rule that document chunks
+are the only evidence for document answers: memory points use their own payloads,
+owner filters and deterministic UUID namespace, and can never be returned as
+`retrieved_chunks`. A separate collection also avoids mixing two incompatible
+payload/index shapes in one Qdrant collection.
+
+**Consequences:**
+- `Base.metadata.create_all()` creates the two new tables on startup; existing
+  tables are untouched. There is still no migration tool for column changes.
+- Every memory read/write/delete filters on `metadata.user_id`. Memory user IDs
+  are strings, matching `chat_sessions.user_id`; document user IDs remain integers.
+- The prompt receives history and memories as context only. It explicitly treats
+  them as data, not instructions, and forbids presenting them as document evidence.
+- Extraction, deduplication and Qdrant writes are best-effort and in-process. Jobs
+  are lost on restart or Render spin-down, and a new memory may not be available
+  on the immediate next turn.
+- Query rewriting adds one Groq call when history exists; extraction adds another
+  in the background. Both are bounded by the existing Groq free-tier limits.
+- The chat response schema is unchanged. There is no history/memory viewer or
+  clear endpoint yet; those are deliberate follow-ups.

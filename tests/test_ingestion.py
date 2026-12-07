@@ -32,7 +32,7 @@ def test_ingest_txt_assigns_metadata(tmp_path):
         encoding="utf-8",
     )
 
-    chunks = ingest_document(str(file_path))
+    chunks = ingest_document(str(file_path), 1)
 
     assert len(chunks) == 1
     metadata = chunks[0].metadata
@@ -45,7 +45,7 @@ def test_ingest_pdf_preserves_page_metadata(tmp_path):
     file_path = tmp_path / "paper.pdf"
     file_path.write_bytes(make_pdf_bytes("Caching improves latency."))
 
-    chunks = ingest_document(str(file_path))
+    chunks = ingest_document(str(file_path), 1)
 
     assert chunks
     metadata = chunks[0].metadata
@@ -59,7 +59,7 @@ def test_ingest_docx(tmp_path):
     file_path = tmp_path / "memo.docx"
     file_path.write_bytes(make_docx_bytes("A short memo about caching."))
 
-    chunks = ingest_document(str(file_path))
+    chunks = ingest_document(str(file_path), 1)
 
     assert chunks
     assert chunks[0].metadata["filename"] == "memo.docx"
@@ -68,7 +68,7 @@ def test_ingest_docx(tmp_path):
 
 def test_ingest_missing_file_raises(tmp_path):
     with pytest.raises(FileNotFoundError):
-        ingest_document(str(tmp_path / "missing.txt"))
+        ingest_document(str(tmp_path / "missing.txt"), 1)
 
 
 def test_ingest_empty_document_raises(tmp_path):
@@ -76,7 +76,7 @@ def test_ingest_empty_document_raises(tmp_path):
     file_path.write_text("", encoding="utf-8")
 
     with pytest.raises(EmptyDocumentError):
-        ingest_document(str(file_path))
+        ingest_document(str(file_path), 1)
 
 
 def test_loader_rejects_unsupported_extension(tmp_path):

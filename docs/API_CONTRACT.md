@@ -240,7 +240,11 @@ JSON body:
 | `doc_ids` | `null`/omitted = search **all** documents. A non-empty array of 64-char IDs = search only those. `[]` is treated as "all" for backward compatibility |
 | `k` | optional, 1–20; defaults to `DEFAULT_TOP_K` (3) |
 
-Single-turn in v1: no conversation history is sent or stored.
+Conversation history and long-term memory are **server-side**. The request body
+is unchanged: callers do not send history, memories or a session ID. The server
+uses the authenticated user's ID, loads recent turns plus relevant long-term
+memories, and persists the finished turn. Memory is best-effort: a memory
+failure never fails the request.
 
 Response `200`:
 
@@ -270,6 +274,11 @@ Response `200`:
 
 - `retrieved_chunks` may be empty. The LLM is then skipped and `answer` is the
   deterministic no-context message.
+- `retrieved_chunks` always comes from the user's **document** collection.
+  Conversation history and long-term memories are prompt context only; they are
+  never returned as sources or treated as document evidence.
+- Memory reads and writes are fail-open: if memory retrieval or persistence
+  fails, the document answer is still returned.
 - `page` is zero-based (loader metadata); `page_number` is one-based for display.
 - `metadata.user_id` is the authenticated owner. Upload, list, delete and
   retrieval all filter on it, so a guessed `doc_id` cannot cross accounts.
