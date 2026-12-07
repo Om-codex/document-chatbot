@@ -41,3 +41,19 @@ services:
         value: 30
       - key: HTTP_REQUEST_TIMEOUT_SECONDS
         value: 30
+      - key: MEMORY_ENABLED
+        value: "true"
+      - key: MEMORY_QUERY_REWRITE_ENABLED
+        value: "true"
+      - key: MEMORY_COLLECTION_NAME
+        value: user_memory_gemini
+      - key: MEMORY_WINDOW_SIZE
+        value: 6
+      - key: MEMORY_TOP_K
+        value: 10
+      - key: MEMORY_SCORE_THRESHOLD
+        value: 0.50
+      - key: MEMORY_TOKEN_BUDGET
+        value: 2000
+      - key: MEMORY_LONG_TERM_RATIO
+        value: 0.40
