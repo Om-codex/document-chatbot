@@ -1,7 +1,7 @@
 from database.connection import Base, engine
 
 # import models so SQLAlchemy registers them
-from database.models import User
+from database.models import User, ChatSession, ChatMessage
 
 def init_database():
   Base.metadata.create_all(bind=engine)
