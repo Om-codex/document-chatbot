@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="Retrieval-augmented generation document assistant. Upload PDF, TXT or DOCX files and ask grounded questions with cited sources. FastAPI backend, Qdrant Cloud vectors, Google Gemini embeddings and Groq chat." />
+  <meta name="description" content="Retrieval-augmented generation document assistant. Upload PDF, TXT or DOCX files and ask grounded questions with cited sources. Hybrid memory keeps recent turns and durable preferences server-side, while Qdrant Cloud vectors, Google Gemini embeddings and Groq chat keep answers document-grounded." />
   <title>Document Chatbot — Chat with your documents</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="css/site.css?v=1" />
@@ -70,7 +70,8 @@
             Upload a PDF, Word file or plain text, then ask questions in your own words.
             Every answer is generated from retrieved passages in your files and shown with
             the sources it came from — backed by Qdrant Cloud vectors, Google Gemini
-            embeddings and Groq chat.
+            embeddings and Groq chat. Hybrid memory keeps recent turns and durable
+            preferences server-side, but documents remain the only evidence.
           </p>
 
           <div class="hero__actions">
@@ -100,6 +101,12 @@
                 <rect x="4" y="10" width="16" height="10" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" />
               </svg>
               Google Gemini embeddings (768-dim)
+            </span>
+            <span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3" />
+              </svg>
+              Hybrid memory, document-only sources
             </span>
           </p>
         </div>
@@ -254,6 +261,26 @@
             <h3>A library that survives restarts</h3>
             <p>Vectors live in Qdrant Cloud and are filtered by your account. Content-based SHA-256 IDs make re-uploading the same file safe rather than duplicated.</p>
           </article>
+
+          <article class="feature-card" data-reveal>
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 5h16v10H8l-4 4V5Z" /><path d="M8 9h8M8 12h5" /><circle cx="19" cy="18" r="3" /><path d="M19 16v2l1 1" />
+              </svg>
+            </div>
+            <h3>Remembers the conversation</h3>
+            <p>Recent turns are stored per user in the app database, so follow-up questions can build on what came before. The request body stays the same &mdash; history is added server-side.</p>
+          </article>
+
+          <article class="feature-card" data-reveal>
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5" /><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" /><path d="m9 10 2 2 4-4" />
+              </svg>
+            </div>
+            <h3>Durable memory, never a citation</h3>
+            <p>Durable preferences and facts are extracted into a separate Qdrant collection, scoped to your account. They may shape tone and follow-ups, but they are never returned as document sources.</p>
+          </article>
         </div>
       </div>
     </section>
@@ -263,8 +290,8 @@
       <div class="container">
         <div class="section-head" data-reveal>
           <span class="eyebrow">The pipeline</span>
-          <h2>Eight stages from file to grounded answer</h2>
-          <p>Uploads and questions travel different paths through the same system. The tour walks through every stage with the real implementation details.</p>
+          <h2>Nine stages from file to grounded answer</h2>
+          <p>Uploads and questions travel different paths through the same system. A hybrid memory step adds recent turns and durable preferences as prompt context, never as document evidence. The tour walks through every stage with the real implementation details.</p>
         </div>
 
         <div class="pipeline" data-reveal>
@@ -300,13 +327,18 @@
           </div>
           <div class="pipeline-step">
             <span class="pipeline-num">7</span>
+            <strong>Memory context</strong>
+            <span>History + preferences</span>
+          </div>
+          <div class="pipeline-step">
+            <span class="pipeline-num">8</span>
             <strong>LLM</strong>
             <span>Groq generation</span>
           </div>
           <div class="pipeline-step">
-            <span class="pipeline-num">8</span>
+            <span class="pipeline-num">9</span>
             <strong>Answer</strong>
-            <span>With sources</span>
+            <span>Document sources</span>
           </div>
         </div>
 
@@ -369,7 +401,15 @@
                 <ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5" /><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" />
               </svg>
             </span>
-            <span><strong>Neon PostgreSQL</strong><span>SQLAlchemy + psycopg v3 user store</span></span>
+            <span><strong>Neon PostgreSQL</strong><span>SQLAlchemy + psycopg v3 user and conversation store</span></span>
+          </div>
+          <div class="tech-card" data-reveal>
+            <span class="tech-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3" />
+              </svg>
+            </span>
+            <span><strong>Hybrid memory</strong><span>SQLAlchemy turns + separate user_memory_gemini collection</span></span>
           </div>
           <div class="tech-card" data-reveal>
             <span class="tech-icon">
@@ -413,7 +453,7 @@
           </div>
         </div>
 
-        <p class="tech-note">Chat generation uses the Groq API, embeddings come from the Google Gemini Embedding API, vectors live in Qdrant Cloud and accounts live in Neon PostgreSQL. No API keys or passwords are exposed to the browser.</p>
+        <p class="tech-note">Chat generation uses the Groq API, embeddings come from the Google Gemini Embedding API, document vectors and long-term memories live in separate Qdrant Cloud collections, recent turns live in the application database, and accounts live in Neon PostgreSQL. No API keys or passwords are exposed to the browser.</p>
       </div>
     </section>
 
