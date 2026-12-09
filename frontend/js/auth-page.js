@@ -17,6 +17,9 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const dom = {
   banner: document.getElementById("auth-banner"),
+  kicker: document.getElementById("auth-kicker"),
+  title: document.getElementById("auth-title"),
+  subtitle: document.getElementById("auth-subtitle"),
 
   loginSection: document.getElementById("login-section"),
   loginForm: document.getElementById("login-form"),
@@ -150,13 +153,31 @@ function validateRegistration(email, password, confirmation) {
 
 /* -------------------------------------------------------------- mode / tabs */
 
+const MODE_COPY = {
+  login: {
+    kicker: "Account access",
+    title: "Sign in to continue",
+    subtitle: "Access your private library and pick up where you left off.",
+    documentTitle: "Sign in — Document Chatbot",
+  },
+  register: {
+    kicker: "New workspace",
+    title: "Create your account",
+    subtitle: "One account, one private library. Setup takes a moment.",
+    documentTitle: "Create account — Document Chatbot",
+  },
+};
+
 function setMode(mode, { focus = true, keepBanner = false } = {}) {
+  const copy = MODE_COPY[mode] || MODE_COPY.login;
   state.mode = mode;
   dom.loginSection.hidden = mode !== "login";
   dom.registerSection.hidden = mode !== "register";
-  document.title = mode === "login"
-    ? "Sign in — Document Chatbot"
-    : "Create account — Document Chatbot";
+  document.title = copy.documentTitle;
+
+  if (dom.kicker) dom.kicker.textContent = copy.kicker;
+  if (dom.title) dom.title.textContent = copy.title;
+  if (dom.subtitle) dom.subtitle.textContent = copy.subtitle;
 
   for (const button of document.querySelectorAll("[data-mode]")) {
     button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
@@ -243,6 +264,10 @@ function bindEvents() {
 
   for (const button of document.querySelectorAll("[data-mode]")) {
     button.addEventListener("click", () => setMode(button.dataset.mode));
+  }
+
+  for (const button of document.querySelectorAll("[data-switch-mode]")) {
+    button.addEventListener("click", () => setMode(button.dataset.switchMode));
   }
 
   for (const button of document.querySelectorAll("[data-password-toggle]")) {

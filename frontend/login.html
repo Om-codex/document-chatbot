@@ -10,87 +10,116 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=6" />
+  <link rel="stylesheet" href="css/styles.css?v=7" />
   <script src="js/theme.js"></script>
 </head>
 <body>
   <main class="auth-page">
+    <div class="auth-backdrop" aria-hidden="true"></div>
+
+    <!-- ------------------------------------------------------------ topbar -->
+    <header class="auth-topbar">
+      <a class="auth-brand" href="index.html" aria-label="Document Chatbot home">
+        <span class="brand-mark" aria-hidden="true">DC</span>
+        <span class="auth-brand__copy">
+          <strong>Document Chatbot</strong>
+          <small>Private document intelligence</small>
+        </span>
+      </a>
+
+      <div class="auth-topbar__actions">
+        <a class="auth-topbar__link" href="index.html">Back to site</a>
+        <button id="theme-toggle" class="icon-btn" type="button"
+                aria-label="Dark mode" aria-pressed="false" title="Switch to dark mode">
+          <svg class="theme-icon theme-icon--moon" viewBox="0 0 24 24" fill="none"
+               stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+               stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
+          </svg>
+          <svg class="theme-icon theme-icon--sun" viewBox="0 0 24 24" fill="none"
+               stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+               stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
     <div class="auth-shell">
-      <!-- -------------------------------------------------------- showcase -->
+      <!-- --------------------------------------------------------- showcase -->
       <aside class="auth-showcase">
-        <div class="auth-showcase__glow" aria-hidden="true"></div>
-        <div class="auth-showcase__content">
-          <span class="auth-eyebrow">Private document workspace</span>
-          <h2>Every answer,<br /><span>grounded in your files.</span></h2>
+        <div class="auth-showcase__inner">
+          <span class="auth-eyebrow">
+            <span class="auth-eyebrow__dot" aria-hidden="true"></span>
+            Private document workspace
+          </span>
+
+          <p class="auth-showcase__title">Your documents.<br /><span>A deeper understanding.</span></p>
           <p class="auth-showcase__lede">
-            Add a PDF, Word file or note, then ask questions in plain language.
-            See the passages behind every answer.
+            Upload a PDF, Word file or note, then ask in plain language.
+            Every answer comes back with the passages it was built from.
           </p>
 
-          <ul class="auth-perks">
+          <ol class="auth-steps">
             <li>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="4" y="10" width="16" height="10" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" />
-              </svg>
-              A library that stays tied to your account
+              <span class="auth-steps__num" aria-hidden="true">01</span>
+              <div>
+                <strong>Bring your library</strong>
+                <p>PDF, TXT and DOCX files, indexed privately for your account alone.</p>
+              </div>
             </li>
             <li>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="m4 7 8-4 8 4-8 4-8-4Z" /><path d="m4 12 8 4 8-4" /><path d="m4 17 8 4 8-4" />
-              </svg>
-              Gemini embeddings + Qdrant retrieval
+              <span class="auth-steps__num" aria-hidden="true">02</span>
+              <div>
+                <strong>Ask in plain language</strong>
+                <p>Semantic retrieval finds the right chunks, not just matching keywords.</p>
+              </div>
             </li>
             <li>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z" />
-              </svg>
-              Source-backed answers, not guesses
+              <span class="auth-steps__num" aria-hidden="true">03</span>
+              <div>
+                <strong>Verify every claim</strong>
+                <p>Inline citations open the exact source passage, with page and rank.</p>
+              </div>
             </li>
-          </ul>
+          </ol>
 
-          <div class="auth-preview" aria-hidden="true">
-            <div class="auth-preview__head">
-              <span class="auth-preview__dot"></span><span class="auth-preview__dot"></span><span class="auth-preview__dot"></span>
-              <span>Ask your documents</span>
+          <figure class="auth-preview" aria-label="Example answer with inline source citations">
+            <figcaption class="auth-preview__head">
+              <span class="auth-preview__dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span>report.pdf</span>
+              <span class="auth-preview__badge">2 passages</span>
+            </figcaption>
+            <div class="auth-preview__body">
+              <p class="auth-preview__query">What drove revenue growth in Q3?</p>
+              <p class="auth-preview__answer">
+                Revenue grew 18% year over year, led by the enterprise segment
+                <span class="auth-cite" aria-hidden="true">2</span>.
+              </p>
+              <div class="auth-preview__sources">
+                <span><b>01</b> report.pdf · p.4</span>
+                <span><b>02</b> notes.txt · chunk 2</span>
+              </div>
             </div>
-            <p class="auth-preview__query">What does the report say about Q3?</p>
-            <p class="auth-preview__answer">
-              Q3 revenue grew 18% year over year, driven by...
-            </p>
-            <div class="auth-preview__sources">
-              <span>report.pdf · p.4</span><span>notes.txt · 2 chunks</span>
-            </div>
-          </div>
+          </figure>
+
+          <p class="auth-showcase__foot">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="4" y="10" width="16" height="10" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" />
+            </svg>
+            Owner-scoped retrieval · JWT session · answers drawn only from your documents
+          </p>
         </div>
       </aside>
 
-      <!-- ----------------------------------------------------------- form -->
+      <!-- ------------------------------------------------------------ form -->
       <section class="auth-panel" aria-labelledby="auth-title">
-        <header class="auth-panel__head">
-          <a class="auth-logo" href="index.html">
-            <span class="brand-mark" aria-hidden="true">DC</span>
-            <span>Document Chatbot</span>
-          </a>
-          <button id="theme-toggle" class="icon-btn" type="button"
-                  aria-label="Dark mode" aria-pressed="false" title="Switch to dark mode">
-            <svg class="theme-icon theme-icon--moon" viewBox="0 0 24 24" fill="none"
-                 stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
-                 stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
-            </svg>
-            <svg class="theme-icon theme-icon--sun" viewBox="0 0 24 24" fill="none"
-                 stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
-                 stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="4" />
-              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-            </svg>
-          </button>
-        </header>
-
-        <div class="auth-panel__body">
-          <span class="auth-kicker">Your workspace</span>
+        <div class="auth-panel__inner">
+          <span id="auth-kicker" class="auth-kicker">Account access</span>
           <h1 id="auth-title" class="auth-title">Sign in to continue</h1>
-          <p class="auth-subtitle">Access your private library and chat with your documents.</p>
+          <p id="auth-subtitle" class="auth-subtitle">Access your private library and pick up where you left off.</p>
 
           <div class="auth-tabs" role="group" aria-label="Authentication mode">
             <button class="auth-tab" type="button" data-mode="login" aria-pressed="true">Sign in</button>
@@ -101,10 +130,7 @@
 
           <!-- -------------------------------------------------------- login -->
           <section id="login-section" aria-labelledby="login-heading">
-            <div class="auth-head">
-              <h2 id="login-heading">Welcome back</h2>
-              <p class="muted small">Enter your credentials to pick up where you left off.</p>
-            </div>
+            <h2 id="login-heading" class="sr-only">Sign in</h2>
 
             <form id="login-form" class="auth-form" novalidate autocomplete="on">
               <label class="field auth-field" for="login-email">
@@ -141,14 +167,16 @@
                 <span class="btn-spinner spinner-ring" aria-hidden="true" hidden></span>
               </button>
             </form>
+
+            <p class="auth-switch">
+              New to Document Chatbot?
+              <button type="button" class="auth-link-btn" data-switch-mode="register">Create an account</button>
+            </p>
           </section>
 
           <!-- ------------------------------------------------------ register -->
           <section id="register-section" aria-labelledby="register-heading" hidden>
-            <div class="auth-head">
-              <h2 id="register-heading">Create your account</h2>
-              <p class="muted small">Private storage, one account per email address.</p>
-            </div>
+            <h2 id="register-heading" class="sr-only">Create account</h2>
 
             <form id="register-form" class="auth-form" novalidate autocomplete="on">
               <label class="field auth-field" for="register-email">
@@ -206,16 +234,27 @@
                 <span class="btn-spinner spinner-ring" aria-hidden="true" hidden></span>
               </button>
             </form>
+
+            <p class="auth-switch">
+              Already have an account?
+              <button type="button" class="auth-link-btn" data-switch-mode="login">Sign in</button>
+            </p>
           </section>
 
           <p class="auth-footnote">Protected area · Your documents stay tied to your account.</p>
         </div>
-
-        <a class="site-back auth-home" href="index.html">
-          <span aria-hidden="true">←</span><span>Back to site</span>
-        </a>
       </section>
     </div>
+
+    <!-- ------------------------------------------------------------ footer -->
+    <footer class="auth-footer">
+      <span>&copy; 2026 Document Chatbot</span>
+      <nav aria-label="Project links">
+        <a href="about.html">About</a>
+        <a href="tour.html">Tours</a>
+        <a href="about.html#decisions">Decisions</a>
+      </nav>
+    </footer>
   </main>
 
   <script type="module" src="js/auth-page.js"></script>
