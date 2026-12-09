@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="Two guided tours of the Document Chatbot: how the RAG engine works under the hood, and how to use the chatbot interface." />
+  <meta name="description" content="Two guided tours of the Document Chatbot: how the RAG engine and hybrid memory work under the hood, and how to use the chatbot interface." />
   <title>Guided Tours — Document Chatbot</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="css/site.css?v=1" />
@@ -76,10 +76,11 @@
             <span class="tour-status" data-status="rag">Not started</span>
           </div>
           <h2>Under the Hood: How This RAG Engine Works</h2>
-          <p>Follow a document from a signed-in upload through owner-scoped retrieval to a cited answer, with the real loaders, settings and prompt used by this project.</p>
+          <p>Follow a document from a signed-in upload through owner-scoped retrieval and hybrid memory to a cited answer, with the real loaders, settings and prompt used by this project.</p>
           <ul>
             <li>JWT auth, per-user Qdrant filters and the Neon user store</li>
-            <li>Real chunk sizes, model names and configuration</li>
+            <li>Recent turns plus a separate long-term memory collection</li>
+            <li>Real chunk sizes, memory limits, model names and configuration</li>
             <li>The actual system prompt, reproduced verbatim</li>
             <li>Ends with the full system architecture</li>
           </ul>
@@ -90,7 +91,7 @@
                 <path d="M5 12h14M13 6l6 6-6 6" />
               </svg>
             </button>
-            <span class="tour-status" data-minutes="rag">About 8 minutes</span>
+            <span class="tour-status" data-minutes="rag">About 10 minutes</span>
           </div>
         </article>
 
@@ -100,11 +101,11 @@
             <span class="tour-status" data-status="app">Not started</span>
           </div>
           <h2>Your Guide to Using the Document Chatbot</h2>
-          <p>A practical walkthrough of the real interface, from signing in and uploading to reading an answer with its cited sources.</p>
+          <p>A practical walkthrough of the real interface, from signing in and uploading to reading an answer with its cited sources and understanding the memory behind follow-ups.</p>
           <ul>
-            <li>Sign-in gate and 8 steps through the actual controls</li>
+            <li>Sign-in gate and 9 steps through the actual controls</li>
             <li>Uploading, pasting text and managing your private library</li>
-            <li>Scoping retrieval and choosing top-k</li>
+            <li>Scoping retrieval, choosing top-k and using memory-aware follow-ups</li>
             <li>Reading sources, handling errors and good habits</li>
           </ul>
           <div class="tour-card__foot">
@@ -114,7 +115,7 @@
                 <path d="M5 12h14M13 6l6 6-6 6" />
               </svg>
             </button>
-            <span class="tour-status" data-minutes="app">About 5 minutes</span>
+            <span class="tour-status" data-minutes="app">About 6 minutes</span>
           </div>
         </article>
       </div>
