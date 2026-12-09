@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="Ask grounded questions about your PDF, TXT and DOCX documents." />
+  <meta name="description" content="Ask grounded questions about your PDF, TXT and DOCX documents. Hybrid memory keeps recent turns and durable preferences server-side, while sources stay document-only." />
   <title>Chat — Document Chatbot</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="css/styles.css?v=5" />
@@ -207,7 +207,8 @@
             <h2>Ask your documents</h2>
             <p id="scope-summary" class="muted small">Searching all documents</p>
           </div>
-          <button id="clear-chat" class="btn btn--ghost" type="button">Clear chat</button>
+          <button id="clear-chat" class="btn btn--ghost" type="button"
+                  title="Clears this on-screen conversation only; server-side recent turns and long-term memories are not deleted">Clear chat</button>
           <button id="toggle-fullscreen" class="btn btn--ghost" type="button"
                   title="Toggle fullscreen" aria-label="Toggle fullscreen">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
@@ -239,7 +240,7 @@
               </div>
             </div>
           </form>
-          <p class="composer-note">Answers are generated only from the selected documents. Verify important details against the source.</p>
+          <p class="composer-note">Answers are generated only from the selected documents. Recent turns and saved preferences may shape follow-ups and tone, but they are never used as sources. Verify important details against the document.</p>
         </section>
       </main>
     </div>
