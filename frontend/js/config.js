@@ -42,4 +42,6 @@ export const CONFIG = {
   defaultTopK: 3,
   topKStorageKey: "document-chatbot.topK",
   fullscreenStorageKey: "document-chatbot.fullscreen",
+  leftSidebarStorageKey: "document-chatbot.sidebar.left",
+  rightSidebarStorageKey: "document-chatbot.sidebar.right",
 };

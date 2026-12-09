@@ -1,11 +1,15 @@
 /**
- * UI controller (M1).
+ * Workspace controller.
  *
  * Rules of the house:
  *  - every string that came from a file, a model or the API is rendered with
- *    textContent (never innerHTML) to avoid XSS;
+ *    textContent (never innerHTML) unless it is sanitized assistant Markdown;
  *  - all network failures surface as a readable message, never an alert;
  *  - the UI talks to the mock adapter or the real API via the same interface.
+ *
+ * The backend contract is unchanged: the browser sends only the question, the
+ * optional document selection and k. Conversation history and long-term memory
+ * stay server-side. `retrieved_chunks` is always document-only.
  */
 
 import { CONFIG } from "./config.js";
@@ -25,6 +29,17 @@ const dom = {
   logoutBtn: document.getElementById("logout-btn"),
 
   healthPill: document.getElementById("health-pill"),
+
+  workspace: document.getElementById("workspace"),
+  leftSidebar: document.getElementById("left-sidebar"),
+  rightSidebar: document.getElementById("right-sidebar"),
+  toggleLeft: document.getElementById("toggle-left"),
+  toggleRight: document.getElementById("toggle-right"),
+  collapseRight: document.getElementById("collapse-right"),
+
+  historyList: document.getElementById("session-history"),
+  historyCount: document.getElementById("history-count"),
+  newChat: document.getElementById("new-chat"),
 
   dropzone: document.getElementById("dropzone"),
   fileInput: document.getElementById("file-input"),
@@ -55,6 +70,11 @@ const dom = {
   toggleFullscreen: document.getElementById("toggle-fullscreen"),
   chatEl: null,
 
+  contextList: document.getElementById("context-list"),
+  contextEmpty: document.getElementById("context-empty"),
+  contextSubtitle: document.getElementById("context-subtitle"),
+  contextFootnote: document.getElementById("context-footnote"),
+
   banner: document.getElementById("banner"),
   bannerText: document.getElementById("banner-text"),
   bannerClose: document.getElementById("banner-close"),
@@ -76,6 +96,14 @@ const dom = {
   confirmCancel: document.getElementById("confirm-cancel"),
   confirmDelete: document.getElementById("confirm-delete"),
   confirmClose: document.getElementById("confirm-close"),
+
+  palette: document.getElementById("command-palette"),
+  paletteInput: document.getElementById("palette-input"),
+  paletteList: document.getElementById("palette-list"),
+  openPalette: document.getElementById("open-palette"),
+  shortcutsBtn: document.getElementById("shortcuts-btn"),
+  shortcutsDialog: document.getElementById("shortcuts-dialog"),
+  shortcutsClose: document.getElementById("shortcuts-close"),
 };
 
 const state = {
@@ -91,10 +119,24 @@ const state = {
   health: null,
   topK: readStoredTopK(),
   isFullscreen: readStoredFullscreen(),
+  activeMessage: null,
+  activeUserMessage: null,
+  leftCollapsed: readFlag(CONFIG.leftSidebarStorageKey, false),
+  rightCollapsed: readFlag(CONFIG.rightSidebarStorageKey, false),
+  leftOpen: false,
+  rightOpen: false,
+  paletteItems: [],
+  paletteIndex: 0,
 };
 
 let progressHideTimer = null;
 let toastTimer = null;
+
+const REDUCED_MOTION = () =>
+  window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const isMobileLayout = () =>
+  window.matchMedia && window.matchMedia("(max-width: 980px)").matches;
 
 /* ------------------------------------------------------------------ utils */
 
@@ -103,6 +145,16 @@ function el(tag, className, text) {
   if (className) node.className = className;
   if (text !== undefined && text !== null) node.textContent = String(text);
   return node;
+}
+
+function svgIcon(paths) {
+  const wrap = document.createElement("span");
+  wrap.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    paths +
+    "</svg>";
+  return wrap.firstChild;
 }
 
 function extensionOf(filename) {
@@ -126,6 +178,24 @@ function clampTopK(value) {
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return CONFIG.defaultTopK;
   return Math.min(CONFIG.maxTopK, Math.max(CONFIG.minTopK, Math.round(numeric)));
+}
+
+function readFlag(key, fallback) {
+  try {
+    const value = window.localStorage.getItem(key);
+    if (value === null) return fallback;
+    return value === "true";
+  } catch {
+    return fallback;
+  }
+}
+
+function storeFlag(key, value) {
+  try {
+    window.localStorage.setItem(key, String(value));
+  } catch {
+    // Storage can be unavailable; the value still applies to this session.
+  }
 }
 
 function readStoredTopK() {
@@ -222,21 +292,24 @@ function documentType(doc) {
 }
 
 function scrollToBottom() {
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  dom.chatLog.scrollTo({ top: dom.chatLog.scrollHeight, behavior: reduced ? "auto" : "smooth" });
+  dom.chatLog.scrollTo({
+    top: dom.chatLog.scrollHeight,
+    behavior: REDUCED_MOTION() ? "auto" : "smooth",
+  });
 }
 
 /**
  * Render markdown text as sanitized HTML for assistant answers.
- * Uses marked.js for parsing and DOMPurify for XSS sanitization.
- * Falls back to plain text if either library is unavailable.
+ * Returns null when either library is unavailable so the caller can fall back
+ * to plain textContent instead of injecting unsanitized model output.
  */
 function renderMarkdown(text) {
-  if (typeof marked === "undefined" || typeof DOMPurify === "undefined") {
-    return text || "";
+  if (typeof marked === "undefined" || typeof DOMPurify === "undefined") return null;
+  try {
+    return DOMPurify.sanitize(marked.parse(text || ""));
+  } catch {
+    return null;
   }
-  const html = marked.parse(text || "");
-  return DOMPurify.sanitize(html);
 }
 
 function announce(message) {
@@ -254,13 +327,75 @@ function showAuthGate(message) {
   if (dom.appShell) dom.appShell.hidden = true;
 }
 
+/* ---------------------------------------------------------- panel state */
+
+function applySidebarState() {
+  if (!dom.workspace) return;
+  const mobile = isMobileLayout();
+
+  dom.workspace.classList.toggle("is-left-collapsed", !mobile && state.leftCollapsed);
+  dom.workspace.classList.toggle("is-right-collapsed", !mobile && state.rightCollapsed);
+  dom.workspace.classList.toggle("is-left-open", mobile && state.leftOpen);
+  dom.workspace.classList.toggle("is-right-open", mobile && state.rightOpen);
+
+  if (dom.toggleLeft) {
+    dom.toggleLeft.setAttribute("aria-pressed", String(!state.leftCollapsed));
+    dom.toggleLeft.title = state.leftCollapsed
+      ? "Show documents panel (Ctrl/⌘ B)"
+      : "Hide documents panel (Ctrl/⌘ B)";
+  }
+  if (dom.toggleRight) {
+    dom.toggleRight.setAttribute("aria-pressed", String(!state.rightCollapsed));
+    dom.toggleRight.title = state.rightCollapsed
+      ? "Show context panel (Ctrl/⌘ J)"
+      : "Hide context panel (Ctrl/⌘ J)";
+  }
+}
+
+function toggleLeft() {
+  if (isMobileLayout()) {
+    state.leftOpen = !state.leftOpen;
+    if (state.leftOpen) state.rightOpen = false;
+  } else {
+    state.leftCollapsed = !state.leftCollapsed;
+    storeFlag(CONFIG.leftSidebarStorageKey, state.leftCollapsed);
+  }
+  applySidebarState();
+}
+
+function toggleRight() {
+  if (isMobileLayout()) {
+    state.rightOpen = !state.rightOpen;
+    if (state.rightOpen) state.leftOpen = false;
+  } else {
+    state.rightCollapsed = !state.rightCollapsed;
+    storeFlag(CONFIG.rightSidebarStorageKey, state.rightCollapsed);
+  }
+  applySidebarState();
+}
+
+function ensureContextVisible() {
+  if (isMobileLayout()) {
+    if (!state.rightOpen) {
+      state.rightOpen = true;
+      state.leftOpen = false;
+      applySidebarState();
+    }
+  } else if (state.rightCollapsed) {
+    state.rightCollapsed = false;
+    storeFlag(CONFIG.rightSidebarStorageKey, false);
+    applySidebarState();
+  }
+}
+
 /* --------------------------------------------------------------- health UI */
 
 function renderMode() {
   if (CONFIG.useMock) {
     dom.healthPill.className = "pill pill--mock";
     dom.healthPill.textContent = "Mock mode";
-    dom.healthPill.title = "The UI is running against the mock adapter. Remove ?mock=1 from the URL to use the real API.";
+    dom.healthPill.title =
+      "The UI is running against the mock adapter. Remove ?mock=1 from the URL to use the real API.";
   } else {
     dom.healthPill.className = "pill pill--pending";
     dom.healthPill.textContent = "Connecting…";
@@ -289,9 +424,7 @@ function renderHealthError(error) {
   dom.healthPill.title = errorText(error);
 }
 
-/**
- * Show "Backend starting…" while Render spins up the service.
- */
+/** Show "Backend starting…" while Render spins up the service. */
 function renderHealthStarting() {
   dom.healthPill.className = "pill pill--pending";
   dom.healthPill.textContent = "Backend starting…";
@@ -299,7 +432,7 @@ function renderHealthStarting() {
 }
 
 /**
- * Retry the health check every ``intervalMs`` for up to ``maxWaitMs``.
+ * Retry the health check every `intervalMs` for up to `maxWaitMs`.
  * Resolves with the health response on success, or rejects with the last error.
  */
 async function waitForHealth(maxWaitMs, intervalMs) {
@@ -422,6 +555,18 @@ async function loadInitial() {
 
 function isSelected(doc) {
   return state.scope === "all" || state.selected.has(doc.doc_id);
+}
+
+function renderLibrarySkeleton() {
+  dom.docList.replaceChildren();
+  for (let index = 0; index < 3; index += 1) {
+    const row = el("div", "skeleton-row");
+    const avatar = el("div", "skeleton skeleton-avatar");
+    const stack = el("div", "skeleton-stack");
+    stack.append(el("div", "skeleton skeleton-line"), el("div", "skeleton skeleton-line skeleton-line--short"));
+    row.append(avatar, stack);
+    dom.docList.append(row);
+  }
 }
 
 function renderLibrary() {
@@ -586,29 +731,36 @@ function confirmDeletion(filename) {
   return new Promise((resolve) => {
     dom.confirmDocName.textContent = filename;
 
-    const onCancel = () => {
+    let settled = false;
+
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
       cleanup();
-      resolve(false);
+      resolve(value);
     };
-    const onConfirm = () => {
-      cleanup();
-      resolve(true);
-    };
-    const onClose = () => {
-      cleanup();
-      resolve(false);
+
+    const onCancel = () => finish(false);
+    const onConfirm = () => finish(true);
+    const onClose = () => finish(false);
+    const onDialogCancel = (event) => {
+      // Escape should resolve as a cancel rather than leaving the promise open.
+      event.preventDefault();
+      finish(false);
     };
 
     function cleanup() {
       dom.confirmCancel.removeEventListener("click", onCancel);
       dom.confirmDelete.removeEventListener("click", onConfirm);
       dom.confirmClose.removeEventListener("click", onClose);
-      dom.confirmDialog.close();
+      dom.confirmDialog.removeEventListener("cancel", onDialogCancel);
+      if (dom.confirmDialog.open) dom.confirmDialog.close();
     }
 
-    dom.confirmCancel.addEventListener("click", onCancel, { once: true });
-    dom.confirmDelete.addEventListener("click", onConfirm, { once: true });
-    dom.confirmClose.addEventListener("click", onClose, { once: true });
+    dom.confirmCancel.addEventListener("click", onCancel);
+    dom.confirmDelete.addEventListener("click", onConfirm);
+    dom.confirmClose.addEventListener("click", onClose);
+    dom.confirmDialog.addEventListener("cancel", onDialogCancel);
 
     dom.confirmDialog.showModal();
   });
@@ -858,7 +1010,187 @@ async function submitText(event) {
   }
 }
 
-/* ------------------------------------------------------------------ chat UI */
+/* --------------------------------------------------------------- history UI */
+
+function renderHistory() {
+  if (!dom.historyList) return;
+  const users = state.messages.filter((message) => message.role === "user");
+  dom.historyCount.textContent = String(users.length);
+
+  dom.historyList.replaceChildren();
+
+  if (users.length === 0) {
+    dom.historyList.append(
+      el(
+        "li",
+        "history-empty",
+        "Questions you ask in this tab appear here. Server-side history is not listed."
+      )
+    );
+    return;
+  }
+
+  for (const message of users) {
+    const item = el("li");
+    const button = el("button", "history-item");
+    button.type = "button";
+    if (message === state.activeUserMessage) button.classList.add("is-active");
+    button.append(
+      el("span", "history-item__q", message.content),
+      el("span", "history-item__meta", message.pending ? "sending…" : "question")
+    );
+    button.addEventListener("click", () => {
+      if (!message._node) return;
+      message._node.scrollIntoView({
+        block: "center",
+        behavior: REDUCED_MOTION() ? "auto" : "smooth",
+      });
+      message._node.classList.add("is-flash");
+      setTimeout(() => message._node.classList.remove("is-flash"), 1200);
+      dom.question.focus();
+    });
+    item.append(button);
+    dom.historyList.append(item);
+  }
+}
+
+/* --------------------------------------------------------------- context UI */
+
+/**
+ * Normalize retrieved chunks into display sources. Memory is never part of
+ * this list; `retrieved_chunks` always comes from the document collection.
+ */
+function normalizeSources(chunks) {
+  if (!Array.isArray(chunks)) return [];
+
+  return chunks.map((chunk) => {
+    const metadata = (chunk && chunk.metadata) || {};
+    const pageNumber =
+      metadata.page_number ??
+      (Number.isInteger(metadata.page) ? metadata.page + 1 : null);
+    const scoreCandidate =
+      Number.isFinite(metadata.score) ? Number(metadata.score)
+        : Number.isFinite(chunk && chunk.score) ? Number(chunk.score)
+          : null;
+
+    return {
+      chunk_id: chunk && chunk.chunk_id ? chunk.chunk_id : null,
+      filename: metadata.filename || "Unknown",
+      page: pageNumber,
+      page_label: metadata.page_label || null,
+      total_pages: Number.isFinite(Number(metadata.total_pages)) ? Number(metadata.total_pages) : null,
+      chunk_index: metadata.chunk_index,
+      snippet: chunk && chunk.content ? chunk.content : "",
+      score: scoreCandidate,
+    };
+  });
+}
+
+function sourceMetaLine(source) {
+  const parts = [];
+  if (source.page !== null && source.page !== undefined) parts.push(`Page ${source.page}`);
+  if (source.chunk_index !== null && source.chunk_index !== undefined) {
+    parts.push(`Chunk ${source.chunk_index}`);
+  }
+  return parts.join(" · ");
+}
+
+function renderContextPanel(message) {
+  if (!dom.contextList || !dom.contextEmpty) return;
+
+  const sources = message && Array.isArray(message.sources) ? message.sources : [];
+
+  dom.contextList.replaceChildren();
+
+  if (sources.length === 0) {
+    dom.contextList.hidden = true;
+    dom.contextEmpty.hidden = false;
+    dom.contextSubtitle.textContent = "Retrieved passages";
+    if (dom.contextFootnote) dom.contextFootnote.hidden = true;
+    return;
+  }
+
+  dom.contextEmpty.hidden = true;
+  dom.contextList.hidden = false;
+  dom.contextSubtitle.textContent = `${sources.length} ${plural(sources.length, "passage")}`;
+  if (dom.contextFootnote) {
+    dom.contextFootnote.hidden = sources.every((source) => source.score !== null);
+  }
+
+  sources.forEach((source, index) => {
+    const card = el("article", "passage");
+    card.dataset.rank = String(index + 1);
+    card.tabIndex = 0;
+
+    const top = el("div", "passage-top");
+    top.append(el("span", "passage-rank", String(index + 1)));
+
+    const file = el("span", "passage-file", source.filename || "Untitled");
+    file.title = source.filename || "Untitled";
+    top.append(file);
+
+    const body = el("p", "passage-body", source.snippet || "(empty passage)");
+
+    const meta = el("div", "passage-meta");
+    const metaLine = sourceMetaLine(source);
+    if (metaLine) meta.append(el("span", null, metaLine));
+    if (source.score !== null) {
+      meta.append(el("span", null, `Score ${source.score.toFixed(3)}`));
+    }
+    if (source.total_pages) meta.append(el("span", null, `${source.total_pages} pages`));
+
+    card.append(top, body, meta);
+
+    const activate = () => {
+      highlightPassage(index);
+      announce(`Source ${index + 1}: ${source.filename}`);
+    };
+    card.addEventListener("click", activate);
+    card.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        activate();
+      }
+    });
+
+    dom.contextList.append(card);
+  });
+}
+
+function highlightPassage(index) {
+  if (!dom.contextList) return;
+  const cards = Array.from(dom.contextList.querySelectorAll(".passage"));
+  cards.forEach((card, cardIndex) => {
+    card.classList.toggle("is-highlighted", cardIndex === index);
+  });
+  const target = cards[index];
+  if (target) {
+    ensureContextVisible();
+    target.scrollIntoView({
+      block: "nearest",
+      behavior: REDUCED_MOTION() ? "auto" : "smooth",
+    });
+  }
+}
+
+function setActiveMessage(message) {
+  state.activeMessage = message;
+  dom.chatLog.querySelectorAll(".message--active").forEach((node) => {
+    node.classList.remove("message--active");
+  });
+  if (message && message._node) message._node.classList.add("message--active");
+  renderContextPanel(message);
+}
+
+function activateCitation(message, number) {
+  const source = message.sources && message.sources[number - 1];
+  if (!source) return;
+  setActiveMessage(message);
+  highlightPassage(number - 1);
+  announce(`Source ${number}: ${source.filename}, ${sourceMetaLine(source) || "passage"}`);
+}
+
+/* ---------------------------------------------------------------- chat UI */
 
 function removeEmptyState() {
   const empty = dom.chatLog.querySelector(".chat-empty");
@@ -911,31 +1243,71 @@ function renderEmptyChat({ replace = false } = {}) {
   dom.chatLog.append(wrapper);
 }
 
-function normalizeSources(chunks) {
-  if (!Array.isArray(chunks)) return [];
+/**
+ * Turn inline "[1]" references in an assistant answer into safe citation
+ * buttons. The answer HTML is already sanitized; this only rewrites text nodes
+ * created from that output.
+ */
+function decorateCitations(container, message) {
+  const sources = Array.isArray(message.sources) ? message.sources : [];
+  if (sources.length === 0) return;
 
-  return chunks.map((chunk) => {
-    const metadata = (chunk && chunk.metadata) || {};
-    const pageNumber =
-      metadata.page_number ??
-      (Number.isInteger(metadata.page) ? metadata.page + 1 : null);
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+  const textNodes = [];
+  while (walker.nextNode()) textNodes.push(walker.currentNode);
 
-    return {
-      filename: metadata.filename || "Unknown",
-      page: pageNumber,
-      chunk_index: metadata.chunk_index,
-      snippet: chunk && chunk.content ? chunk.content : "",
-    };
-  });
+  const pattern = /\[(\d{1,2})\]/g;
+
+  for (const node of textNodes) {
+    const text = node.nodeValue || "";
+    if (!pattern.test(text)) continue;
+    pattern.lastIndex = 0;
+
+    const fragment = document.createDocumentFragment();
+    let lastIndex = 0;
+    let match;
+    let changed = false;
+
+    while ((match = pattern.exec(text)) !== null) {
+      const number = Number(match[1]);
+      if (!Number.isInteger(number) || number < 1 || number > sources.length) continue;
+
+      changed = true;
+      if (match.index > lastIndex) {
+        fragment.append(document.createTextNode(text.slice(lastIndex, match.index)));
+      }
+
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "cite-ref";
+      button.textContent = match[0];
+      button.dataset.cite = String(number);
+      button.setAttribute("aria-label", `Show source ${number}`);
+      button.addEventListener("click", (event) => {
+        event.preventDefault();
+        activateCitation(message, number);
+      });
+      fragment.append(button);
+
+      lastIndex = match.index + match[0].length;
+    }
+
+    if (changed) {
+      if (lastIndex < text.length) {
+        fragment.append(document.createTextNode(text.slice(lastIndex)));
+      }
+      node.parentNode.replaceChild(fragment, node);
+    }
+  }
 }
 
-function buildSources(sources) {
+function buildSources(sources, message) {
   const details = el("details", "sources");
   details.append(el("summary", null, `${sources.length} ${plural(sources.length, "source")}`));
 
   const list = el("ol", "source-list");
 
-  for (const source of sources) {
+  sources.forEach((source, index) => {
     const item = el("li", "source");
     const top = el("div", "source-top");
     top.append(el("span", "source-file", source.filename || "Untitled"));
@@ -950,8 +1322,13 @@ function buildSources(sources) {
     if (metaParts.length > 0) item.append(el("p", "source-meta", metaParts.join(" · ")));
     if (source.snippet) item.append(el("p", "source-snippet", source.snippet));
 
+    item.addEventListener("click", () => {
+      setActiveMessage(message);
+      highlightPassage(index);
+    });
+
     list.append(item);
-  }
+  });
 
   details.append(list);
   return details;
@@ -960,6 +1337,7 @@ function buildSources(sources) {
 function buildMessage(message) {
   const wrapper = el("div", `message message--${message.role}`);
   if (message.error) wrapper.classList.add("message--error");
+  if (message === state.activeMessage) wrapper.classList.add("message--active");
 
   const avatar = el("div", "avatar", message.role === "user" ? "YOU" : "AI");
   avatar.setAttribute("aria-hidden", "true");
@@ -973,13 +1351,26 @@ function buildMessage(message) {
     const label = el("span", "typing-label", "Searching documents and memory…");
     line.append(typing, label);
     body.append(line);
+  } else if (message.role === "assistant" && !message.error) {
+    const messageText = el("div", "message-text");
+    const html = renderMarkdown(message.content);
+    if (html === null) {
+      // Fail closed: no sanitizer means plain text, never raw HTML.
+      messageText.textContent = message.content;
+    } else {
+      messageText.innerHTML = html;
+      decorateCitations(messageText, message);
+    }
+    body.append(messageText);
+
+    if (Array.isArray(message.sources) && message.sources.length > 0) {
+      body.append(buildSources(message.sources, message));
+    } else {
+      body.append(el("p", "message-meta", "No matching document sources were returned."));
+    }
   } else {
     const messageText = el("p", "message-text");
-    if (message.role === "assistant" && !message.error) {
-      messageText.innerHTML = renderMarkdown(message.content);
-    } else {
-      messageText.textContent = message.content;
-    }
+    messageText.textContent = message.content;
     body.append(messageText);
 
     if (message.error) {
@@ -995,12 +1386,6 @@ function buildMessage(message) {
         retry.addEventListener("click", () => retryMessage(message));
         body.append(retry);
       }
-    } else if (message.role === "assistant") {
-      if (Array.isArray(message.sources) && message.sources.length > 0) {
-        body.append(buildSources(message.sources));
-      } else {
-        body.append(el("p", "message-meta", "No matching document sources were returned."));
-      }
     }
   }
 
@@ -1014,6 +1399,7 @@ function appendMessage(message) {
   message._node = node;
   dom.chatLog.append(node);
   scrollToBottom();
+  renderHistory();
 }
 
 function replaceMessage(previous, next) {
@@ -1030,6 +1416,7 @@ function replaceMessage(previous, next) {
   }
 
   scrollToBottom();
+  renderHistory();
 }
 
 function removeMessage(message) {
@@ -1041,6 +1428,7 @@ function removeMessage(message) {
   if (state.messages.length === 0 && !dom.chatLog.querySelector(".chat-empty")) {
     renderEmptyChat();
   }
+  renderHistory();
 }
 
 function canAsk() {
@@ -1100,6 +1488,7 @@ async function sendQuestion(raw) {
 
   const userMessage = { role: "user", content: question };
   state.messages.push(userMessage);
+  state.activeUserMessage = userMessage;
   appendMessage(userMessage);
 
   dom.question.value = "";
@@ -1133,9 +1522,11 @@ async function requestAnswer(question) {
       role: "assistant",
       content: (result && result.answer) || "The model returned an empty answer.",
       sources: normalizeSources(result && result.retrieved_chunks),
+      question,
     };
 
     replaceMessage(pending, finalMessage);
+    setActiveMessage(finalMessage);
     announce("Assistant replied.");
   } catch (error) {
     if (error instanceof ApiError && error.code === "ABORTED") {
@@ -1149,6 +1540,7 @@ async function requestAnswer(question) {
         retryQuestion: question,
       };
       replaceMessage(pending, failed);
+      setActiveMessage(failed);
       announce(`Assistant error: ${failed.content}`);
     }
   } finally {
@@ -1174,11 +1566,136 @@ function clearChat() {
   state.messages = [];
   state.busy = false;
   state.chatController = null;
+  state.activeMessage = null;
+  state.activeUserMessage = null;
 
   dom.chatLog.replaceChildren();
   renderEmptyChat();
+  renderHistory();
+  renderContextPanel(null);
   updateComposer();
-  announce("Chat cleared. Server-side memory was not deleted.");
+  announce("New conversation started. Server-side memory was not deleted.");
+}
+
+/* ------------------------------------------------------------ command palette */
+
+const PALETTE_ICONS = {
+  new: '<path d="M12 5v14M5 12h14"/>',
+  focus: '<path d="M4 6h16M4 12h10M4 18h7"/>',
+  upload: '<path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
+  paste: '<path d="M9 4h6v4H9z"/><path d="M7 6H5v14h14V6h-2"/>',
+  left: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+  right: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>',
+  theme: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>',
+  clear: '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m6 6 1 14h10l1-14"/>',
+  site: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  keys: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+};
+
+function paletteActions() {
+  return [
+    { label: "New conversation", group: "Chat", icon: "new", hint: "", run: clearChat },
+    { label: "Focus question composer", group: "Chat", icon: "focus", hint: "F2", run: focusComposer },
+    { label: "Upload documents", group: "Documents", icon: "upload", hint: "⌘⇧U", run: openPicker },
+    { label: "Paste text as a document", group: "Documents", icon: "paste", hint: "", run: openTextDialog },
+    { label: "Toggle documents panel", group: "Layout", icon: "left", hint: "⌘B", run: toggleLeft },
+    { label: "Toggle context panel", group: "Layout", icon: "right", hint: "⌘J", run: toggleRight },
+    { label: "Refresh library", group: "Documents", icon: "refresh", hint: "", run: manualRefresh },
+    { label: "Toggle light / dark theme", group: "Appearance", icon: "theme", hint: "", run: toggleTheme },
+    { label: "Clear chat view", group: "Chat", icon: "clear", hint: "", run: clearChat },
+    { label: "Keyboard shortcuts", group: "Help", icon: "keys", hint: "", run: openShortcuts },
+    { label: "Open project site", group: "Navigate", icon: "site", hint: "", run: () => { window.location.href = "index.html"; } },
+  ];
+}
+
+function focusComposer() {
+  dom.question.focus();
+  const length = dom.question.value.length;
+  try {
+    dom.question.setSelectionRange(length, length);
+  } catch {
+    // setSelectionRange can throw for some input types; focus is enough.
+  }
+}
+
+function toggleTheme() {
+  const button = document.getElementById("theme-toggle");
+  if (button) button.click();
+}
+
+function renderPalette(query) {
+  const term = String(query || "").trim().toLowerCase();
+  const actions = paletteActions().filter((action) => {
+    if (!term) return true;
+    return (
+      action.label.toLowerCase().includes(term) ||
+      action.group.toLowerCase().includes(term)
+    );
+  });
+
+  state.paletteItems = actions;
+  state.paletteIndex = 0;
+  dom.paletteList.replaceChildren();
+
+  if (actions.length === 0) {
+    dom.paletteList.append(el("li", "palette-empty", "No matching commands."));
+    return;
+  }
+
+  let currentGroup = null;
+  actions.forEach((action, index) => {
+    if (action.group !== currentGroup) {
+      currentGroup = action.group;
+      dom.paletteList.append(el("li", "palette-group", action.group));
+    }
+
+    const item = el("li", "palette-item");
+    item.setAttribute("role", "option");
+    item.dataset.index = String(index);
+    item.append(svgIcon(PALETTE_ICONS[action.icon] || PALETTE_ICONS.focus));
+    item.append(el("span", null, action.label));
+    if (action.hint) item.append(el("kbd", null, action.hint));
+    if (index === 0) item.classList.add("is-active");
+
+    item.addEventListener("click", () => runPaletteAction(index));
+    dom.paletteList.append(item);
+  });
+}
+
+function setPaletteIndex(index) {
+  const options = Array.from(dom.paletteList.querySelectorAll('.palette-item'));
+  if (options.length === 0) return;
+  const clamped = Math.max(0, Math.min(options.length - 1, index));
+  state.paletteIndex = clamped;
+  options.forEach((option, optionIndex) => {
+    option.classList.toggle("is-active", optionIndex === clamped);
+  });
+  options[clamped].scrollIntoView({ block: "nearest" });
+}
+
+function runPaletteAction(index) {
+  const action = state.paletteItems[index];
+  if (!action) return;
+  closePalette();
+  // Let the dialog close before actions that move focus or open another dialog.
+  setTimeout(() => action.run(), 0);
+}
+
+function openPalette() {
+  if (!dom.palette) return;
+  dom.paletteInput.value = "";
+  renderPalette("");
+  dom.palette.showModal();
+  dom.paletteInput.focus();
+}
+
+function closePalette() {
+  if (dom.palette && dom.palette.open) dom.palette.close();
+}
+
+function openShortcuts() {
+  if (dom.shortcutsDialog) dom.shortcutsDialog.showModal();
 }
 
 /* ------------------------------------------------------------------ events */
@@ -1187,12 +1704,40 @@ function bindEvents() {
   dom.bannerClose.addEventListener("click", () => setBanner(null));
   dom.logoutBtn?.addEventListener("click", () => logoutUser());
 
+  if (dom.toggleLeft) dom.toggleLeft.addEventListener("click", toggleLeft);
+  if (dom.toggleRight) dom.toggleRight.addEventListener("click", toggleRight);
+  if (dom.collapseRight) dom.collapseRight.addEventListener("click", toggleRight);
+  if (dom.newChat) dom.newChat.addEventListener("click", clearChat);
+
   dom.uploadBtn.addEventListener("click", openPicker);
   dom.pasteBtn.addEventListener("click", openTextDialog);
   dom.refreshDocs.addEventListener("click", manualRefresh);
   dom.clearChat.addEventListener("click", clearChat);
   if (dom.toggleFullscreen) {
     dom.toggleFullscreen.addEventListener("click", () => setFullscreen(!state.isFullscreen));
+  }
+
+  if (dom.openPalette) dom.openPalette.addEventListener("click", openPalette);
+  if (dom.shortcutsBtn) dom.shortcutsBtn.addEventListener("click", openShortcuts);
+  if (dom.shortcutsClose) dom.shortcutsClose.addEventListener("click", () => dom.shortcutsDialog.close());
+
+  if (dom.palette) {
+    dom.paletteInput.addEventListener("input", () => renderPalette(dom.paletteInput.value));
+    dom.paletteInput.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        setPaletteIndex(state.paletteIndex + 1);
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        setPaletteIndex(state.paletteIndex - 1);
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        runPaletteAction(state.paletteIndex);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        closePalette();
+      }
+    });
   }
 
   dom.dropzone.addEventListener("click", openPicker);
@@ -1280,6 +1825,51 @@ function bindEvents() {
   });
   dom.textForm.addEventListener("submit", submitText);
 
+  // Global keyboard shortcuts.
+  document.addEventListener("keydown", (event) => {
+    const mod = event.metaKey || event.ctrlKey;
+    const key = event.key.toLowerCase();
+
+    if (mod && key === "k") {
+      event.preventDefault();
+      openPalette();
+      return;
+    }
+    if (mod && key === "b") {
+      event.preventDefault();
+      toggleLeft();
+      return;
+    }
+    if (mod && key === "j") {
+      event.preventDefault();
+      toggleRight();
+      return;
+    }
+    if (mod && event.shiftKey && key === "u") {
+      event.preventDefault();
+      openPicker();
+      return;
+    }
+    if (event.key === "F2") {
+      event.preventDefault();
+      focusComposer();
+      return;
+    }
+    if (event.key === "Escape") {
+      if (dom.palette && dom.palette.open) {
+        closePalette();
+        return;
+      }
+      if (isMobileLayout() && (state.leftOpen || state.rightOpen)) {
+        state.leftOpen = false;
+        state.rightOpen = false;
+        applySidebarState();
+      }
+    }
+  });
+
+  window.addEventListener("resize", applySidebarState);
+
   window.addEventListener("beforeunload", () => {
     if (state.chatController) state.chatController.abort();
   });
@@ -1308,7 +1898,10 @@ async function init() {
     return;
   }
 
-  if (dom.userEmail) dom.userEmail.textContent = user.email || "Signed in";
+  if (dom.userEmail) {
+    dom.userEmail.textContent = user.email || "Signed in";
+    dom.userEmail.title = `Signed in as ${user.email || "your account"}`;
+  }
   if (dom.authGate) dom.authGate.hidden = true;
   if (dom.appShell) dom.appShell.hidden = false;
 
@@ -1316,10 +1909,12 @@ async function init() {
   dom.topK.value = String(state.topK);
   bindEvents();
   dom.chatEl = document.querySelector("main.chat");
-  if (state.isFullscreen && dom.chatEl) {
-    dom.chatEl.classList.add("chat--fullscreen");
-  }
+  if (state.isFullscreen) setFullscreen(true);
+  applySidebarState();
+  renderLibrarySkeleton();
   renderEmptyChat({ replace: true });
+  renderHistory();
+  renderContextPanel(null);
   updateScopeUI();
   updateComposer();
   autoGrow();
