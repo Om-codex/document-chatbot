@@ -4,8 +4,9 @@
  * This tour describes the real interface in `chat.html` and the behaviour
  * implemented in `js/app.js` and `js/session.js`: the JWT guard at
  * GET /api/auth/me, health pill, dropzone, paste-text dialog, library
- * selection, scope summary, top-k field, composer, cited answers, error
- * banner and toasts. It does not invent features.
+ * selection, scope summary, top-k field, composer, cited answers, hybrid
+ * memory (server-side only), error banner and toasts. It does not invent
+ * features.
  */
 
 export const appTour = {
@@ -14,9 +15,9 @@ export const appTour = {
   kicker: "App tour",
   title: "Your Guide to Using the Document Chatbot",
   subtitle:
-    "Eight steps through the real interface — from your first upload to reading an answer with its sources.",
+    "Nine steps through the real interface — from your first upload to memory-aware follow-ups and answers with document sources.",
   intro:
-    "This tour is a practical walkthrough of the app. Each step points at a real control, explains what it does, and shows what you should expect to see.",
+    "This tour is a practical walkthrough of the app. Each step points at a real control, explains what it does, and shows what you should expect to see — including where hybrid memory helps and where it deliberately stays out of the source list.",
   labels: {
     what: "What you see",
     why: "Why it helps",
@@ -28,7 +29,7 @@ export const appTour = {
   steps: [
     {
       id: "open",
-      kicker: "Step 1 of 8",
+      kicker: "Step 1 of 9",
       title: "Sign in and open the dashboard",
       visual: "app-shell",
       summary:
@@ -46,7 +47,7 @@ export const appTour = {
     },
     {
       id: "upload",
-      kicker: "Step 2 of 8",
+      kicker: "Step 2 of 9",
       title: "Add documents or paste text",
       visual: "app-upload",
       summary:
@@ -65,7 +66,7 @@ export const appTour = {
     },
     {
       id: "library",
-      kicker: "Step 3 of 8",
+      kicker: "Step 3 of 9",
       title: "Manage your document library",
       visual: "app-library",
       summary:
@@ -83,7 +84,7 @@ export const appTour = {
     },
     {
       id: "scope",
-      kicker: "Step 4 of 8",
+      kicker: "Step 4 of 9",
       title: "Choose the scope and retrieval depth",
       visual: "app-scope",
       summary:
@@ -101,15 +102,15 @@ export const appTour = {
     },
     {
       id: "ask",
-      kicker: "Step 5 of 8",
+      kicker: "Step 5 of 9",
       title: "Ask a question in your own words",
       visual: "app-composer",
       summary:
         "Type into the composer and press Enter to send, or Shift+Enter for a new line. The Send button stays disabled until the app is ready.",
       what:
-        "The field accepts up to 4,000 characters and shows a live counter. When documents exist, the empty chat offers example prompts such as “Summarize the key points”. “Clear chat” removes the conversation without touching your documents.",
+        "The field accepts up to 4,000 characters and shows a live counter. When documents exist, the empty chat offers example prompts such as “Summarize the key points”. “Clear chat” removes the on-screen conversation without touching your documents or server-side memory.",
       why:
-        "A natural question works better than keywords because the retriever embeds the whole sentence. Clearing the chat is only cosmetic — it does not change the library or the index.",
+        "A natural question works better than keywords because the retriever embeds the whole sentence. Clearing the chat is only cosmetic — it does not change the library, the document index, the stored turns or extracted memories.",
       tech:
         "Composer at the bottom of the chat panel. The hint reads “Answers cite sources · Enter to send” when ready.",
       input: "A question of up to 4,000 characters.",
@@ -119,25 +120,44 @@ export const appTour = {
     },
     {
       id: "answer",
-      kicker: "Step 6 of 8",
+      kicker: "Step 6 of 9",
       title: "Read the answer and open its sources",
       visual: "app-answer",
       summary:
         "Answers appear in the conversation with an expandable “N sources” section underneath.",
       what:
-        "Expand the sources to see each retrieved chunk with its filename, chunk index and page information when available, plus the passage text itself. If retrieval returns nothing, the app shows a deterministic message instead of calling the model.",
+        "Expand the sources to see each retrieved document chunk with its filename, chunk index and page information when available, plus the passage text itself. Recent turns and long-term memories may have shaped the wording, but they never appear in this list. If document retrieval returns nothing, the app shows a deterministic message instead of calling the model.",
       why:
-        "The sources are the evidence. Reading them lets you confirm that the answer is supported and that the retriever found the right part of the right document.",
+        "The sources are the evidence. Reading them lets you confirm that the answer is supported and that the retriever found the right part of the right document — not merely that the assistant remembered something.",
       tech:
         "Conversation area in the centre. Sources render as a native expandable details element.",
       input: "The completed chat response.",
       output: "An answer, a source count, and the retrieved passages with metadata.",
       next:
+        "Memory is what makes a follow-up feel continuous; the next step explains where it lives.",
+    },
+    {
+      id: "memory",
+      kicker: "Step 7 of 9",
+      title: "Use memory without seeing it as a source",
+      visual: "app-memory",
+      summary:
+        "There is no memory panel or extra field in the composer. The server adds recent turns and saved preferences on its side, and document sources remain the only evidence shown.",
+      what:
+        "The browser still sends only the question, the selected document IDs and top-k. Behind the scenes the backend loads recent turns from chat_sessions/chat_messages and may retrieve durable preferences from a separate Qdrant collection. Those shape follow-up wording and tone; they are never rendered under “sources”. Memory is best-effort, so a newly extracted preference may not appear on the very next turn.",
+      why:
+        "Keeping memory server-side keeps the request contract small and avoids trusting a browser-supplied transcript. Separating memory from documents means a remembered preference can never masquerade as a passage from your files.",
+      tech:
+        "Server-side only: database/chat_history.py, memory/context.py and the user_memory_gemini collection. The UI has no memory viewer or clear control.",
+      input: "A follow-up question after one or more earlier turns.",
+      output:
+        "An answer that may reflect earlier context, with a document-only sources section underneath.",
+      next:
         "If something goes wrong, the app reports it without an alert box.",
     },
     {
       id: "errors",
-      kicker: "Step 7 of 8",
+      kicker: "Step 8 of 9",
       title: "Recover from errors calmly",
       visual: "app-errors",
       summary:
@@ -155,13 +175,13 @@ export const appTour = {
     },
     {
       id: "tips",
-      kicker: "Step 8 of 8",
+      kicker: "Step 9 of 9",
       title: "Good habits and where to go next",
       visual: "app-tips",
       summary:
-        "Grounded does not mean infallible. Treat answers as a fast first pass and verify anything important against the cited passage.",
+        "Grounded does not mean infallible. Treat answers as a fast first pass and verify anything important against the cited document passage.",
       what:
-        "Ask specific questions, scope to the relevant document, and keep top-k modest unless the answer needs more context. Re-uploading identical content replaces the existing document rather than duplicating it. Add ?mock=1 to the chat URL to preview the interface without a backend.",
+        "Ask specific questions, scope to the relevant document, and keep top-k modest unless the answer needs more context. Remember that memory is best-effort and that “Clear chat” does not delete server-side turns or memories. Re-uploading identical content replaces the existing document rather than duplicating it. Add ?mock=1 to the chat URL to preview the interface without a backend.",
       why:
         "Retrieval quality depends on chunking, the question and the source material. Checking the sources catches the cases where the right-sounding answer came from the wrong passage.",
       tech:
