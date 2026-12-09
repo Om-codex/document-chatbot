@@ -887,7 +887,7 @@ function renderEmptyChat({ replace = false } = {}) {
       "p",
       null,
       hasDocs
-        ? "Answers are grounded in the documents currently selected in the library."
+        ? "Answers are grounded in the documents currently selected in the library. Recent turns and saved preferences can shape follow-ups, but sources stay document-only."
         : "Upload a PDF, TXT or DOCX file, or paste text. Then ask a question about it."
     )
   );
@@ -970,7 +970,7 @@ function buildMessage(message) {
     const line = el("div", "message-text");
     const typing = el("span", "typing");
     typing.append(el("span"), el("span"), el("span"));
-    const label = el("span", "typing-label", "Searching your documents…");
+    const label = el("span", "typing-label", "Searching documents and memory…");
     line.append(typing, label);
     body.append(line);
   } else {
@@ -999,7 +999,7 @@ function buildMessage(message) {
       if (Array.isArray(message.sources) && message.sources.length > 0) {
         body.append(buildSources(message.sources));
       } else {
-        body.append(el("p", "message-meta", "No matching sources were returned."));
+        body.append(el("p", "message-meta", "No matching document sources were returned."));
       }
     }
   }
@@ -1083,9 +1083,9 @@ function updateComposer() {
   } else if (state.scope === "selected" && state.selected.size === 0) {
     dom.composerHint.textContent = "Select at least one document.";
   } else if (state.busy) {
-    dom.composerHint.textContent = "Searching your documents…";
+    dom.composerHint.textContent = "Searching documents and memory…";
   } else {
-    dom.composerHint.textContent = "Answers cite sources · Enter to send";
+    dom.composerHint.textContent = "Answers cite document sources · Enter to send";
   }
 }
 
@@ -1178,7 +1178,7 @@ function clearChat() {
   dom.chatLog.replaceChildren();
   renderEmptyChat();
   updateComposer();
-  announce("Chat cleared.");
+  announce("Chat cleared. Server-side memory was not deleted.");
 }
 
 /* ------------------------------------------------------------------ events */
