@@ -487,10 +487,20 @@ input[type="checkbox"] {
 }
 
 /* ============================================================ app shell */
+body.app-page {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .app {
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .topbar {
@@ -683,6 +693,7 @@ input[type="checkbox"] {
   grid-template-rows: minmax(0, 1fr);
   min-height: 0;
   height: calc(100vh - var(--topbar-h));
+  height: calc(100dvh - var(--topbar-h));
   overflow: hidden;
 }
 
@@ -715,6 +726,8 @@ input[type="checkbox"] {
 
 .sidebar--right {
   border-left: 1px solid var(--border);
+  /* The header stays fixed; only the passage list scrolls. */
+  overflow: hidden;
 }
 
 .workspace.is-left-collapsed .sidebar--left,
@@ -1743,9 +1756,9 @@ input[type="checkbox"] {
 
 /* ============================================================ context sidebar */
 .context-head {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 2;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1756,7 +1769,32 @@ input[type="checkbox"] {
 }
 
 .context-body {
+  flex: 1 1 auto;
+  min-height: 0;
   padding: 12px 14px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.context-body::-webkit-scrollbar {
+  width: 9px;
+}
+
+.context-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.context-body::-webkit-scrollbar-thumb {
+  border: 2px solid var(--bg-elevated);
+  border-radius: var(--radius-full);
+  background: var(--surface-3);
+}
+
+.context-body::-webkit-scrollbar-thumb:hover {
+  background: var(--border-strong);
 }
 
 .context-empty {
@@ -2692,6 +2730,7 @@ input[type="checkbox"] {
   .workspace.is-right-collapsed {
     grid-template-columns: minmax(0, 1fr);
     height: calc(100vh - var(--topbar-h));
+    height: calc(100dvh - var(--topbar-h));
   }
 
   .sidebar {
