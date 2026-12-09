@@ -162,13 +162,34 @@ page_label: "12"</pre>
       <p class="tv-note">Every query filters on <code>metadata.user_id</code> from the JWT; an optional <code>metadata.doc_id</code> filter narrows it to selected documents.</p>`;
   },
 
+  "memory-context"() {
+    return `${title("Hybrid memory assembly")}
+      <div class="tv-split">
+        <div class="tv-file"><strong>chat_messages</strong><span>recent turns</span></div>
+        <div class="tv-file"><strong>user_memory_gemini</strong><span>durable memories</span></div>
+        <div class="tv-file"><strong>question</strong><span>current turn</span></div>
+      </div>
+      ${arrow()}
+      ${node("Memory context", "dedupe · shared token budget", true)}
+      ${arrow()}
+      <pre class="tv-code">history:  last 6 messages
+memories: top-k 10 · score ≥ 0.50
+budget:   2,000 tokens · 40% long-term</pre>
+      <div class="tv-chip-row">
+        ${chip("owner-scoped", true)}
+        ${chip("fail-open")}
+        ${chip("prompt context only")}
+      </div>
+      <p class="tv-note">A history-aware rewrite only helps search the memory collection. Document retrieval still uses the original question, and a memory failure never fails the answer.</p>`;
+  },
+
   prompt(step) {
     return `${title("chains/prompt_template.py")}
       <p class="tv-title" style="margin-bottom:6px">system</p>
       <pre class="tv-code">${escapeHtml(step.systemPrompt)}</pre>
       <p class="tv-title" style="margin:12px 0 6px">human</p>
       <pre class="tv-code">${escapeHtml(step.humanPrompt)}</pre>
-      <p class="tv-note">Context is the retrieved chunks joined with a blank line. The wording above is the real template, not a paraphrase.</p>`;
+      <p class="tv-note">Context is the retrieved chunks joined with a blank line; history and memories fill their own sections. The wording above is the real template, not a paraphrase.</p>`;
   },
 
   generation() {
@@ -203,11 +224,30 @@ page_label: "12"</pre>
   "answer": "…",
   "total_chunks_retrieved": 3,
   "retrieved_chunks": [ … ]
-}</pre>`;
+}</pre>
+      <p class="tv-note">retrieved_chunks contains document chunks only. History and memories are never added to it.</p>`;
+  },
+
+  "memory-write"() {
+    return `${title("Write-back after the answer")}
+      ${node("chat_sessions / chat_messages", "human + AI inserted atomically")}
+      ${arrow()}
+      ${node("single background thread", "best-effort · in-process", true)}
+      ${arrow()}
+      ${node("Groq extract → Gemini embed → dedupe", "facts · preferences · goals · constraints")}
+      ${arrow()}
+      ${node("user_memory_gemini", "owner-scoped upsert")}
+      <div class="tv-chip-row">
+        ${chip("never blocks the answer", true)}
+        ${chip("restart drops queued work")}
+        ${chip("may lag one turn")}
+        ${chip("no viewer or clear endpoint")}
+      </div>
+      <p class="tv-note">The response is already on its way before extraction starts. If Groq, Gemini or Qdrant fails here, the failure is logged and the conversation keeps working.</p>`;
   },
 
   architecture() {
-    return `${title("Two paths, one service")}
+    return `${title("Three paths, one service")}
       <div class="tv-arch">
         <div class="tv-lane">
           <p class="tv-lane__label">Ingestion</p>
@@ -216,7 +256,7 @@ page_label: "12"</pre>
             <span class="tv-lane__node">Loader</span><span class="tv-lane__arrow">→</span>
             <span class="tv-lane__node">Splitter</span><span class="tv-lane__arrow">→</span>
             <span class="tv-lane__node">Gemini API</span><span class="tv-lane__arrow">→</span>
-            <span class="tv-lane__node">Qdrant Cloud</span>
+            <span class="tv-lane__node">Document Qdrant</span>
           </div>
         </div>
         <div class="tv-lane">
@@ -225,9 +265,23 @@ page_label: "12"</pre>
             <span class="tv-lane__node">Question</span><span class="tv-lane__arrow">→</span>
             <span class="tv-lane__node">Embed (Gemini)</span><span class="tv-lane__arrow">→</span>
             <span class="tv-lane__node">Retrieve</span><span class="tv-lane__arrow">→</span>
+            <span class="tv-lane__node">Memory context</span><span class="tv-lane__arrow">→</span>
             <span class="tv-lane__node">Prompt</span><span class="tv-lane__arrow">→</span>
             <span class="tv-lane__node">Groq</span><span class="tv-lane__arrow">→</span>
-            <span class="tv-lane__node">Answer + sources</span>
+            <span class="tv-lane__node">Answer + document sources</span>
+          </div>
+        </div>
+        <div class="tv-lane">
+          <p class="tv-lane__label">Hybrid memory</p>
+          <div class="tv-lane__flow">
+            <span class="tv-lane__node">chat_messages</span><span class="tv-lane__arrow">→</span>
+            <span class="tv-lane__node">Memory context</span><span class="tv-lane__arrow">←</span>
+            <span class="tv-lane__node">user_memory_gemini</span>
+          </div>
+          <div class="tv-lane__flow" style="margin-top:5px">
+            <span class="tv-lane__node">Answer</span><span class="tv-lane__arrow">→</span>
+            <span class="tv-lane__node">Background extractor</span><span class="tv-lane__arrow">→</span>
+            <span class="tv-lane__node">user_memory_gemini</span>
           </div>
         </div>
         <div class="tv-lane">
@@ -418,7 +472,35 @@ const appVisuals = {
             </div>
           </div>
         </div>
-        <p class="tv-note">If retrieval finds nothing, the app says so without calling the LLM.</p>
+        <p class="tv-note">If document retrieval finds nothing, the app says so without calling the LLM — memory cannot fill the gap.</p>
+      </div>
+    </div>`;
+  },
+
+  "app-memory"() {
+    return `<div class="app-mock" role="img" aria-label="Illustration showing that memory stays server-side and sources stay document-only.">
+      <div class="app-mock__bar"><span></span><span></span><span></span><strong>Hybrid memory</strong></div>
+      <div class="app-mock__body">
+        <div class="app-mock__panel">
+          <div class="app-mock__panel-head"><span class="app-mock__label">What the browser sends</span><span class="app-mock__pill">No transcript</span></div>
+          <div class="app-mock__row" style="border-bottom:0;padding-bottom:0">
+            <span class="app-mock__badge">Q</span>
+            <div class="app-mock__file"><strong>question · doc_ids · k</strong><span>The request schema has no history or memory field</span></div>
+          </div>
+        </div>
+        <div class="app-mock__panel" style="margin-top:8px">
+          <span class="app-mock__label">What the server adds</span>
+          <div class="app-mock__row">
+            <span class="app-mock__badge">1</span>
+            <div class="app-mock__file"><strong>Recent turns</strong><span>chat_sessions / chat_messages · your account only</span></div>
+          </div>
+          <div class="app-mock__row" style="border-bottom:0">
+            <span class="app-mock__badge">2</span>
+            <div class="app-mock__file"><strong>Durable memories</strong><span>user_memory_gemini · separate from documents</span></div>
+          </div>
+        </div>
+        <div class="app-mock__callout">Sources below the answer still come only from your document chunks. Memory is not a citation.</div>
+        <p class="tv-note">Memory is best-effort: it can make a follow-up feel continuous, but a failure never fails the answer and “Clear chat” does not delete it.</p>
       </div>
     </div>`;
   },
