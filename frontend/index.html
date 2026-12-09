@@ -3,10 +3,13 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="Retrieval-augmented generation document assistant. Upload PDF, TXT or DOCX files and ask grounded questions with cited sources. Hybrid memory keeps recent turns and durable preferences server-side, while Qdrant Cloud vectors, Google Gemini embeddings and Groq chat keep answers document-grounded." />
-  <title>Document Chatbot — Chat with your documents</title>
+  <meta name="description" content="Ask grounded questions about your PDF, TXT and DOCX documents. Answers cite the passages they came from, with hybrid memory for follow-ups and per-user document isolation." />
+  <title>Document Chatbot — Your documents, a deeper understanding</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="css/site.css?v=1" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/site.css?v=2" />
   <script src="js/theme.js"></script>
 </head>
 <body>
@@ -24,12 +27,11 @@
 
       <nav class="site-nav" id="site-nav" aria-label="Primary">
         <a href="index.html" aria-current="page">Home</a>
-        <a href="tour.html?tour=rag">Explore RAG</a>
-        <a href="tour.html?tour=app">How to Use</a>
         <a href="about.html">About</a>
+        <a href="tour.html?tour=rag">How it works</a>
         <a href="login.html">Sign in</a>
         <a class="btn btn--primary btn--sm" href="chat.html">
-          Open App
+          Open workspace
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M5 12h14M13 6l6 6-6 6" />
           </svg>
@@ -62,415 +64,373 @@
   <main id="main">
     <!-- ================================================================ hero -->
     <section class="hero">
-      <div class="container hero__grid">
-        <div>
-          <span class="eyebrow">Grounded RAG answers from your files</span>
-          <h1>Chat with Your Documents. <span class="grad">See Where the Answer Came From.</span></h1>
-          <p class="hero__lede">
-            Upload a PDF, Word file or plain text, then ask questions in your own words.
-            Every answer is generated from retrieved passages in your files and shown with
-            the sources it came from — backed by Qdrant Cloud vectors, Google Gemini
-            embeddings and Groq chat. Hybrid memory keeps recent turns and durable
-            preferences server-side, but documents remain the only evidence.
-          </p>
+      <div class="container hero__inner">
+        <span class="eyebrow">Retrieval-augmented document assistant</span>
+        <h1>Your documents.<br /><span class="dim">A deeper understanding.</span></h1>
+        <p class="hero__lede">
+          Upload PDFs, Word files or plain text and ask questions in your own words.
+          Every answer is generated from retrieved passages in your files and shown
+          with the sources it came from — never invented, never unattributed.
+        </p>
 
-          <div class="hero__actions">
-            <a class="btn btn--primary" href="chat.html">
-              Open Chatbot
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M5 12h14M13 6l6 6-6 6" />
-              </svg>
-            </a>
-            <a class="btn btn--secondary" href="tour.html?tour=rag">
-              Explore How It Works
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-            </a>
-          </div>
-
-          <p class="hero__meta">
-            <span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="m4 7 8-4 8 4-8 4-8-4Z" /><path d="m4 12 8 4 8-4" /><path d="m4 17 8 4 8-4" />
-              </svg>
-              Built with FastAPI &middot; LangChain &middot; Qdrant Cloud &middot; Groq
-            </span>
-            <span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="4" y="10" width="16" height="10" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" />
-              </svg>
-              Google Gemini embeddings (768-dim)
-            </span>
-            <span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="3" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3" />
-              </svg>
-              Hybrid memory, document-only sources
-            </span>
-          </p>
-        </div>
-
-        <div class="hero-visual">
-          <div class="hero-visual__glow" aria-hidden="true"></div>
-          <div class="hv-window" role="img" aria-label="Illustration of the chatbot: a document is uploaded, matching chunks are retrieved, and an answer is shown with sources.">
-            <div class="hv-topbar">
-              <span class="hv-dot"></span><span class="hv-dot"></span><span class="hv-dot"></span>
-              <span class="hv-title">Document Chatbot</span>
-            </div>
-            <div class="hv-body">
-              <div class="hv-card">
-                <div class="hv-card__head">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" /><path d="M14 3v5h5" />
-                  </svg>
-                  Add documents
-                  <span class="hv-badge">PDF &middot; TXT &middot; DOCX</span>
-                </div>
-                <div class="hv-drop">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12 16V4" /><path d="m7 9 5-5 5 5" /><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
-                  </svg>
-                  <span>
-                    <strong>annual-report.pdf</strong>
-                    <small>Indexed into 14 chunks</small>
-                  </span>
-                  <span class="hv-badge hv-badge--soft">Ready</span>
-                </div>
-              </div>
-
-              <div class="hv-connector" aria-hidden="true"><span></span></div>
-
-              <div class="hv-card">
-                <div class="hv-card__head">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
-                  </svg>
-                  Retrieved context
-                  <span class="hv-badge">Top 3</span>
-                </div>
-                <div class="hv-snippet">
-                  <span class="hv-snippet__rank">1</span>
-                  <p>Revenue grew across all three regions, led by the services division&hellip;</p>
-                  <span class="hv-snippet__meta">annual-report.pdf &middot; page 12 &middot; chunk 5</span>
-                </div>
-                <div class="hv-snippet">
-                  <span class="hv-snippet__rank">2</span>
-                  <p>Operating costs were held flat while headcount increased in support&hellip;</p>
-                  <span class="hv-snippet__meta">annual-report.pdf &middot; page 14 &middot; chunk 6</span>
-                </div>
-              </div>
-
-              <div class="hv-connector" aria-hidden="true"><span></span></div>
-
-              <div class="hv-card hv-answer">
-                <div class="hv-card__head">
-                  <span class="hv-ai" aria-hidden="true">AI</span>
-                  Answer
-                  <span class="hv-badge hv-badge--soft">Grounded</span>
-                </div>
-                <p>Revenue grew across all three regions, with the services division leading growth while operating costs stayed flat.</p>
-                <div class="hv-sources">
-                  <span>annual-report.pdf &middot; p.12</span>
-                  <span>annual-report.pdf &middot; p.14</span>
-                </div>
-              </div>
-            </div>
-          </div>
-          <p class="hero-visual__caption">Illustrative preview of the chatbot workflow.</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============================================================ features -->
-    <section class="section section--soft" id="features">
-      <div class="container">
-        <div class="section-head" data-reveal>
-          <span class="eyebrow">What it does</span>
-          <h2>Answers you can trace back to the page</h2>
-          <p>This is a focused RAG application, not a general chatbot. It reads your documents, retrieves the passages that matter, and answers from that context only.</p>
-        </div>
-
-        <div class="feature-grid">
-          <article class="feature-card" data-reveal>
-            <div class="feature-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 3 4 7v6c0 4.5 3.4 7.4 8 8 4.6-.6 8-3.5 8-8V7l-8-4Z" /><path d="m9 12 2 2 4-4" />
-              </svg>
-            </div>
-            <h3>Grounded by design</h3>
-            <p>The prompt instructs the model to use only the retrieved context. If the answer is not there, it says so instead of guessing.</p>
-          </article>
-
-          <article class="feature-card" data-reveal>
-            <div class="feature-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /><path d="M12 14v3" />
-              </svg>
-            </div>
-            <h3>Private by account</h3>
-            <p>Sign in with a JWT, then upload and query your own library. Every vector is filtered by your user ID in Qdrant Cloud.</p>
-          </article>
-
-          <article class="feature-card" data-reveal>
-            <div class="feature-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" /><path d="M14 3v5h5" /><path d="M9 13h6M9 17h4" />
-              </svg>
-            </div>
-            <h3>PDF, TXT, DOCX &mdash; and pasted text</h3>
-            <p>PyPDF, Docx2txt and plain-text loaders feed one ingestion pipeline. Pasted notes are chunked and embedded the same way.</p>
-          </article>
-
-          <article class="feature-card" data-reveal>
-            <div class="feature-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="3" y="4" width="18" height="6" rx="2" /><rect x="3" y="14" width="18" height="6" rx="2" /><path d="M7 7h.01M7 17h.01" />
-              </svg>
-            </div>
-            <h3>Google Gemini embeddings</h3>
-            <p>Chunks are embedded via the Google Gemini Embedding API (<code>gemini-embedding-2</code>, 768 dimensions).</p>
-          </article>
-
-          <article class="feature-card" data-reveal>
-            <div class="feature-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M4 5h16v12H7l-3 3V5Z" /><path d="M8 9h8M8 13h5" />
-              </svg>
-            </div>
-            <h3>Sources with every answer</h3>
-            <p>Each response lists the retrieved chunks with filename, chunk index and page metadata when the loader provides it.</p>
-          </article>
-
-          <article class="feature-card" data-reveal>
-            <div class="feature-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M3 6h18M3 12h18M3 18h18" /><circle cx="8" cy="6" r="2" fill="currentColor" stroke="none" /><circle cx="16" cy="12" r="2" fill="currentColor" stroke="none" /><circle cx="10" cy="18" r="2" fill="currentColor" stroke="none" />
-              </svg>
-            </div>
-            <h3>Scoped retrieval</h3>
-            <p>Search the whole library or tick specific documents, and choose how many chunks to retrieve (1&ndash;20) for each question.</p>
-          </article>
-
-          <article class="feature-card" data-reveal>
-            <div class="feature-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5" /><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" />
-              </svg>
-            </div>
-            <h3>A library that survives restarts</h3>
-            <p>Vectors live in Qdrant Cloud and are filtered by your account. Content-based SHA-256 IDs make re-uploading the same file safe rather than duplicated.</p>
-          </article>
-
-          <article class="feature-card" data-reveal>
-            <div class="feature-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M4 5h16v10H8l-4 4V5Z" /><path d="M8 9h8M8 12h5" /><circle cx="19" cy="18" r="3" /><path d="M19 16v2l1 1" />
-              </svg>
-            </div>
-            <h3>Remembers the conversation</h3>
-            <p>Recent turns are stored per user in the app database, so follow-up questions can build on what came before. The request body stays the same &mdash; history is added server-side.</p>
-          </article>
-
-          <article class="feature-card" data-reveal>
-            <div class="feature-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5" /><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" /><path d="m9 10 2 2 4-4" />
-              </svg>
-            </div>
-            <h3>Durable memory, never a citation</h3>
-            <p>Durable preferences and facts are extracted into a separate Qdrant collection, scoped to your account. They may shape tone and follow-ups, but they are never returned as document sources.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============================================================ pipeline -->
-    <section class="section" id="workflow">
-      <div class="container">
-        <div class="section-head" data-reveal>
-          <span class="eyebrow">The pipeline</span>
-          <h2>Nine stages from file to grounded answer</h2>
-          <p>Uploads and questions travel different paths through the same system. A hybrid memory step adds recent turns and durable preferences as prompt context, never as document evidence. The tour walks through every stage with the real implementation details.</p>
-        </div>
-
-        <div class="pipeline" data-reveal>
-          <div class="pipeline-step">
-            <span class="pipeline-num">1</span>
-            <strong>Upload</strong>
-            <span>PDF, TXT or DOCX</span>
-          </div>
-          <div class="pipeline-step">
-            <span class="pipeline-num">2</span>
-            <strong>Extraction</strong>
-            <span>Loader reads text</span>
-          </div>
-          <div class="pipeline-step">
-            <span class="pipeline-num">3</span>
-            <strong>Chunking</strong>
-            <span>1000 chars, 200 overlap</span>
-          </div>
-          <div class="pipeline-step">
-            <span class="pipeline-num">4</span>
-            <strong>Embeddings</strong>
-            <span>Gemini, 768-dim</span>
-          </div>
-          <div class="pipeline-step">
-            <span class="pipeline-num">5</span>
-            <strong>Qdrant Cloud</strong>
-            <span>Persistent vectors</span>
-          </div>
-          <div class="pipeline-step">
-            <span class="pipeline-num">6</span>
-            <strong>Retrieval</strong>
-            <span>Similarity search</span>
-          </div>
-          <div class="pipeline-step">
-            <span class="pipeline-num">7</span>
-            <strong>Memory context</strong>
-            <span>History + preferences</span>
-          </div>
-          <div class="pipeline-step">
-            <span class="pipeline-num">8</span>
-            <strong>LLM</strong>
-            <span>Groq generation</span>
-          </div>
-          <div class="pipeline-step">
-            <span class="pipeline-num">9</span>
-            <strong>Answer</strong>
-            <span>Document sources</span>
-          </div>
-        </div>
-
-        <div class="pipeline-cta" data-reveal>
-          <a class="btn btn--secondary" href="tour.html?tour=rag">
-            Walk through the RAG engine
+        <div class="hero__actions">
+          <a class="btn btn--primary" href="chat.html">
+            Open workspace
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M5 12h14M13 6l6 6-6 6" />
             </svg>
           </a>
+          <a class="btn btn--secondary" href="tour.html?tour=rag">See how it works</a>
+        </div>
+
+        <p class="hero__meta">
+          <span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3 4 7v6c0 4.5 3.4 7.4 8 8 4.6-.6 8-3.5 8-8V7l-8-4Z" /><path d="m9 12 2 2 4-4" />
+            </svg>
+            Document-grounded answers
+          </span>
+          <span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="4" y="10" width="16" height="10" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" />
+            </svg>
+            Per-user isolation
+          </span>
+          <span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3" />
+            </svg>
+            Hybrid memory, document-only sources
+          </span>
+        </p>
+      </div>
+    </section>
+
+    <!-- ======================================================= product preview -->
+    <section class="preview-section" id="preview">
+      <div class="container">
+        <div class="preview-tabs" role="tablist" aria-label="Product preview">
+          <button class="preview-tab" id="tab-ask" role="tab" type="button" aria-selected="true" aria-controls="panel-ask" data-preview-tab="ask">Ask</button>
+          <button class="preview-tab" id="tab-retrieve" role="tab" type="button" aria-selected="false" aria-controls="panel-retrieve" tabindex="-1" data-preview-tab="retrieve">Retrieve</button>
+          <button class="preview-tab" id="tab-cite" role="tab" type="button" aria-selected="false" aria-controls="panel-cite" tabindex="-1" data-preview-tab="cite">Cite</button>
+        </div>
+
+        <div class="preview-frame">
+          <div class="preview-window__bar" aria-hidden="true">
+            <span class="preview-dot"></span><span class="preview-dot"></span><span class="preview-dot"></span>
+            <span class="preview-window__title">document-chatbot · workspace</span>
+            <span class="preview-window__badge">Illustrative</span>
+          </div>
+
+          <div class="preview-grid">
+            <div class="preview-side">
+              <span class="preview-side__label">Library</span>
+              <div class="preview-doc is-active">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" /><path d="M14 3v5h5" /></svg>
+                <span>annual-report.pdf</span>
+              </div>
+              <div class="preview-doc">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" /><path d="M14 3v5h5" /></svg>
+                <span>product-notes.docx</span>
+              </div>
+              <div class="preview-doc">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" /><path d="M14 3v5h5" /></svg>
+                <span>team-handbook.txt</span>
+              </div>
+            </div>
+
+            <div class="preview-chat">
+              <div class="preview-panel" id="panel-ask" role="tabpanel" aria-labelledby="tab-ask" data-preview-panel="ask">
+                <div class="preview-q">How did revenue change across regions last year?</div>
+                <div class="preview-a">
+                  <span class="preview-a__avatar" aria-hidden="true">AI</span>
+                  <div class="preview-a__body">
+                    <p>Revenue grew across all three regions, led by the services division, while operating costs stayed flat<button class="preview-cite" type="button" tabindex="-1" aria-hidden="true">1</button><button class="preview-cite" type="button" tabindex="-1" aria-hidden="true">2</button>.</p>
+                    <div class="preview-sources"><span>annual-report.pdf · p.12</span><span>annual-report.pdf · p.14</span></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="preview-panel" id="panel-retrieve" role="tabpanel" aria-labelledby="tab-retrieve" data-preview-panel="retrieve" hidden>
+                <div class="preview-q">Which service lines drove the increase?</div>
+                <div class="preview-a">
+                  <span class="preview-a__avatar" aria-hidden="true">AI</span>
+                  <div class="preview-a__body">
+                    <p>Managed services and advisory led growth, with support headcount rising to meet demand<button class="preview-cite" type="button" tabindex="-1" aria-hidden="true">1</button>.</p>
+                    <div class="preview-sources"><span>annual-report.pdf · p.12</span></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="preview-panel" id="panel-cite" role="tabpanel" aria-labelledby="tab-cite" data-preview-panel="cite" hidden>
+                <div class="preview-q">Summarize the operating cost story.</div>
+                <div class="preview-a">
+                  <span class="preview-a__avatar" aria-hidden="true">AI</span>
+                  <div class="preview-a__body">
+                    <p>Costs were held flat while headcount increased in support, keeping margins stable<button class="preview-cite" type="button" tabindex="-1" aria-hidden="true">1</button>.</p>
+                    <div class="preview-sources"><span>annual-report.pdf · p.14</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="preview-side preview-side--right">
+              <span class="preview-side__label">Retrieved context</span>
+              <div class="preview-passage">
+                <div class="preview-passage__top">
+                  <span class="preview-passage__rank">1</span>
+                  <span class="preview-passage__file">annual-report.pdf</span>
+                </div>
+                <p>Revenue grew across all three regions, led by the services division…</p>
+                <div class="preview-passage__meta">page 12 · chunk 5</div>
+              </div>
+              <div class="preview-passage">
+                <div class="preview-passage__top">
+                  <span class="preview-passage__rank">2</span>
+                  <span class="preview-passage__file">annual-report.pdf</span>
+                </div>
+                <p>Operating costs were held flat while headcount increased in support…</p>
+                <div class="preview-passage__meta">page 14 · chunk 6</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p class="preview-note">Illustrative interface with sample data. The live workspace only shows your own documents.</p>
+      </div>
+    </section>
+
+    <!-- ================================================================ bento -->
+    <section class="section section--soft" id="capabilities">
+      <div class="container">
+        <div class="section-head" data-reveal>
+          <span class="eyebrow">Capabilities</span>
+          <h2>Answers you can trace back to the page</h2>
+          <p>A focused RAG system, not a general chatbot. It reads your documents, retrieves the passages that matter, and answers from that context only.</p>
+        </div>
+
+        <div class="bento">
+          <article class="bento-card bento-card--wide" data-reveal>
+            <span class="bento-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+            </span>
+            <h3>Semantic retrieval</h3>
+            <p>Questions are embedded and matched against your chunks by meaning, not keywords. Choose how many passages to retrieve for each answer.</p>
+            <div class="bento-visual">
+              <div class="bento-flow">
+                <span class="bento-node">question</span><span class="bento-arrow">→</span>
+                <span class="bento-node">embed</span><span class="bento-arrow">→</span>
+                <span class="bento-node">top-k</span><span class="bento-arrow">→</span>
+                <span class="bento-node" style="border-color:var(--accent-border);color:var(--accent)">passages</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="bento-card bento-card--third" data-reveal>
+            <span class="bento-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg>
+            </span>
+            <h3>Hybrid memory</h3>
+            <p>Recent turns and durable preferences live server-side to keep follow-ups coherent — as context, never as evidence.</p>
+            <div class="bento-visual">
+              <div class="bento-chipline">
+                <span class="bento-chip bento-chip--accent">recent turns</span>
+                <span class="bento-chip">preferences</span>
+                <span class="bento-chip">document-only sources</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="bento-card bento-card--third" data-reveal>
+            <span class="bento-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
+            </span>
+            <h3>Document isolation</h3>
+            <p>Every vector read, write and delete is filtered by your user ID, so your library can never leak into another account.</p>
+            <div class="bento-visual">
+              <div class="bento-flow">
+                <span class="bento-node">JWT</span><span class="bento-arrow">→</span>
+                <span class="bento-node">user_id</span><span class="bento-arrow">→</span>
+                <span class="bento-node" style="border-color:var(--accent-border);color:var(--accent)">scoped query</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="bento-card bento-card--half" data-reveal>
+            <span class="bento-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 7v6c0 4.5 3.4 7.4 8 8 4.6-.6 8-3.5 8-8V7l-8-4Z" /><path d="m9 12 2 2 4-4" /></svg>
+            </span>
+            <h3>Grounded answers</h3>
+            <p>The prompt instructs the model to use only the retrieved context. If the answer is not there, it says so instead of guessing.</p>
+            <div class="bento-visual">
+              <div class="bento-bars">
+                <div class="bento-bar"><span>context</span><span class="bento-bar__track"><span class="bento-bar__fill" style="width:92%"></span></span></div>
+                <div class="bento-bar"><span>evidence</span><span class="bento-bar__track"><span class="bento-bar__fill" style="width:78%"></span></span></div>
+              </div>
+            </div>
+          </article>
+
+          <article class="bento-card bento-card--half" data-reveal>
+            <span class="bento-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v12H7l-3 3V5Z" /><path d="M8 9h8M8 13h5" /></svg>
+            </span>
+            <h3>Source citations</h3>
+            <p>Each response lists the retrieved chunks with filename, chunk index and page metadata. Click a citation to inspect its passage.</p>
+            <div class="bento-visual">
+              <div class="bento-chipline">
+                <span class="bento-chip">annual-report.pdf</span>
+                <span class="bento-chip">p.12</span>
+                <span class="bento-chip">chunk 5</span>
+                <span class="bento-chip bento-chip--accent">rank 1</span>
+              </div>
+            </div>
+          </article>
         </div>
       </div>
     </section>
 
-    <!-- ================================================================ tech -->
+    <!-- ========================================================= architecture -->
+    <section class="section" id="architecture">
+      <div class="container">
+        <div class="section-head" data-reveal>
+          <span class="eyebrow">Architecture</span>
+          <h2>Two paths, one modular backend</h2>
+          <p>Ingestion writes to the vector library. Question answering reads from it and assembles recent turns plus durable memories. Select a stage to see what it owns.</p>
+        </div>
+
+        <div class="arch-stages" role="tablist" aria-label="Architecture stages" data-reveal>
+          <button class="arch-stage" type="button" role="tab" aria-selected="true" aria-controls="arch-client" id="arch-tab-client" data-arch="client">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></svg>
+            Client
+          </button>
+          <button class="arch-stage" type="button" role="tab" aria-selected="false" aria-controls="arch-auth" id="arch-tab-auth" tabindex="-1" data-arch="auth">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
+            Auth
+          </button>
+          <button class="arch-stage" type="button" role="tab" aria-selected="false" aria-controls="arch-ingestion" id="arch-tab-ingestion" tabindex="-1" data-arch="ingestion">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" /><path d="M14 3v5h5" /></svg>
+            Ingestion
+          </button>
+          <button class="arch-stage" type="button" role="tab" aria-selected="false" aria-controls="arch-storage" id="arch-tab-storage" tabindex="-1" data-arch="storage">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5" /><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" /></svg>
+            Storage
+          </button>
+          <button class="arch-stage" type="button" role="tab" aria-selected="false" aria-controls="arch-retrieval" id="arch-tab-retrieval" tabindex="-1" data-arch="retrieval">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+            Retrieval
+          </button>
+          <button class="arch-stage" type="button" role="tab" aria-selected="false" aria-controls="arch-generation" id="arch-tab-generation" tabindex="-1" data-arch="generation">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z" /></svg>
+            Generation
+          </button>
+        </div>
+
+        <div class="arch-detail-panel" id="arch-client" role="tabpanel" aria-labelledby="arch-tab-client" data-arch-panel="client">
+          <span class="arch-detail-panel__kicker">1 · Client</span>
+          <h3>Framework-free workspace</h3>
+          <p>Native ES modules drive the chat workspace, document library and command palette. All API text is rendered with <code>textContent</code>; assistant answers are sanitized Markdown. No bundler, no build step, Cloudflare Workers compatible.</p>
+          <div class="arch-detail-panel__meta"><span>HTML/CSS/JS</span><span>static assets</span><span>localStorage session</span></div>
+        </div>
+
+        <div class="arch-detail-panel" id="arch-auth" role="tabpanel" aria-labelledby="arch-tab-auth" data-arch-panel="auth" hidden>
+          <span class="arch-detail-panel__kicker">2 · Auth</span>
+          <h3>JWT identity, never request-body identity</h3>
+          <p>Registration and login issue an HS256 JWT. Protected routes resolve the current user from the Bearer token, and roles are checked server-side. Passwords are hashed with Argon2; there is no client-supplied <code>user_id</code>.</p>
+          <div class="arch-detail-panel__meta"><span>PyJWT</span><span>pwdlib · Argon2</span><span>Neon PostgreSQL</span></div>
+        </div>
+
+        <div class="arch-detail-panel" id="arch-ingestion" role="tabpanel" aria-labelledby="arch-tab-ingestion" data-arch-panel="ingestion" hidden>
+          <span class="arch-detail-panel__kicker">3 · Ingestion</span>
+          <h3>Load, split, embed, store</h3>
+          <p>PDF, TXT and DOCX loaders extract text. Chunks are split with overlap, embedded through the Google Gemini Embedding API, and written to Qdrant with owner metadata and a content-based SHA-256 document ID. Re-uploading identical bytes is idempotent.</p>
+          <div class="arch-detail-panel__meta"><span>PyPDF · Docx2txt</span><span>1000 chars / 200 overlap</span><span>768-dim</span></div>
+        </div>
+
+        <div class="arch-detail-panel" id="arch-storage" role="tabpanel" aria-labelledby="arch-tab-storage" data-arch-panel="storage" hidden>
+          <span class="arch-detail-panel__kicker">4 · Storage</span>
+          <h3>Two Qdrant collections, strict separation</h3>
+          <p>Document vectors live in one collection; durable user memories live in a separate collection with a different UUID namespace. Conversations and accounts live in the relational database. The two vector stores can never collide.</p>
+          <div class="arch-detail-panel__meta"><span>Qdrant Cloud</span><span>memory collection</span><span>chat_sessions / chat_messages</span></div>
+        </div>
+
+        <div class="arch-detail-panel" id="arch-retrieval" role="tabpanel" aria-labelledby="arch-tab-retrieval" data-arch-panel="retrieval" hidden>
+          <span class="arch-detail-panel__kicker">5 · Retrieval &amp; memory</span>
+          <h3>Owner-scoped top-k, fail-open memory</h3>
+          <p>Similarity search always filters by the authenticated user and optionally by selected documents. Recent turns and durable memories are assembled into a token-budgeted context. Documentation retrieval and memory are independent: a memory failure never fails the answer.</p>
+          <div class="arch-detail-panel__meta"><span>metadata.user_id</span><span>top-k 1–20</span><span>memory is best-effort</span></div>
+        </div>
+
+        <div class="arch-detail-panel" id="arch-generation" role="tabpanel" aria-labelledby="arch-tab-generation" data-arch-panel="generation" hidden>
+          <span class="arch-detail-panel__kicker">6 · Generation</span>
+          <h3>Grounded by the context, cited by metadata</h3>
+          <p>Groq generates the answer from the retrieved chunks at temperature 0. The no-context path never calls the model. Citations are derived from chunk metadata rather than model text, and the response returns the unchanged <code>retrieved_chunks</code> array.</p>
+          <div class="arch-detail-panel__meta"><span>Groq · gpt-oss-20b</span><span>temperature 0</span><span>document-only sources</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ stack -->
     <section class="section section--soft" id="stack">
       <div class="container">
         <div class="section-head" data-reveal>
           <span class="eyebrow">Tech stack</span>
           <h2>The actual tools behind the app</h2>
-          <p>No hidden services. These are the pinned libraries and models the project runs on.</p>
+          <p>No hidden services. These are the libraries and models the project runs on.</p>
         </div>
 
-        <div class="tech-grid">
-          <div class="tech-card" data-reveal>
-            <span class="tech-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M4 6h16M4 12h16M4 18h10" />
-              </svg>
-            </span>
-            <span><strong>FastAPI + Uvicorn</strong><span>Typed API, validation and static hosting</span></span>
+        <div class="tech-list" data-reveal>
+          <div class="tech-item">
+            <span class="tech-item__mark" aria-hidden="true">FA</span>
+            <span><strong>FastAPI + Uvicorn</strong><span>Typed API, validation, static hosting</span></span>
           </div>
-          <div class="tech-card" data-reveal>
-            <span class="tech-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="5" r="2.5" /><circle cx="5" cy="18" r="2.5" /><circle cx="19" cy="18" r="2.5" /><path d="M10.8 7.2 6.2 15.8M13.2 7.2l4.6 8.6M7.5 18h9" />
-              </svg>
-            </span>
-            <span><strong>LangChain 1.x (LCEL)</strong><span>Loaders, splitter, retriever and chain</span></span>
+          <div class="tech-item">
+            <span class="tech-item__mark" aria-hidden="true">LC</span>
+            <span><strong>LangChain (LCEL)</strong><span>Loaders, splitter, retriever, chain</span></span>
           </div>
-          <div class="tech-card" data-reveal>
-            <span class="tech-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" />
-              </svg>
-            </span>
+          <div class="tech-item">
+            <span class="tech-item__mark" aria-hidden="true">QA</span>
+            <span><strong>Qdrant Cloud</strong><span>Owner-filtered vectors, 768-dim</span></span>
+          </div>
+          <div class="tech-item">
+            <span class="tech-item__mark" aria-hidden="true">GE</span>
+            <span><strong>Google Gemini Embeddings</strong><span>gemini-embedding-2</span></span>
+          </div>
+          <div class="tech-item">
+            <span class="tech-item__mark" aria-hidden="true">GQ</span>
+            <span><strong>Groq · gpt-oss-20b</strong><span>Grounded chat generation</span></span>
+          </div>
+          <div class="tech-item">
+            <span class="tech-item__mark" aria-hidden="true">NE</span>
+            <span><strong>Neon PostgreSQL</strong><span>SQLAlchemy + psycopg v3</span></span>
+          </div>
+          <div class="tech-item">
+            <span class="tech-item__mark" aria-hidden="true">JWT</span>
             <span><strong>JWT auth</strong><span>PyJWT + pwdlib, Argon2 hashes</span></span>
           </div>
-          <div class="tech-card" data-reveal>
-            <span class="tech-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5" /><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" />
-              </svg>
-            </span>
-            <span><strong>Qdrant Cloud</strong><span>Per-user filtered vectors (768-dim)</span></span>
-          </div>
-          <div class="tech-card" data-reveal>
-            <span class="tech-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5" /><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" />
-              </svg>
-            </span>
-            <span><strong>Neon PostgreSQL</strong><span>SQLAlchemy + psycopg v3 user and conversation store</span></span>
-          </div>
-          <div class="tech-card" data-reveal>
-            <span class="tech-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="3" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3" />
-              </svg>
-            </span>
-            <span><strong>Hybrid memory</strong><span>SQLAlchemy turns + separate user_memory_gemini collection</span></span>
-          </div>
-          <div class="tech-card" data-reveal>
-            <span class="tech-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z" />
-              </svg>
-            </span>
-            <span><strong>Groq &middot; gpt-oss-20b</strong><span>Chat generation at temperature 0</span></span>
-          </div>
-          <div class="tech-card" data-reveal>
-            <span class="tech-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="3" y="4" width="18" height="6" rx="2" /><rect x="3" y="14" width="18" height="6" rx="2" /><path d="M7 7h.01M7 17h.01" />
-              </svg>
-            </span>
-            <span><strong>Google Gemini Embedding API</strong><span>gemini-embedding-2, 768-dim</span></span>
-          </div>
-          <div class="tech-card" data-reveal>
-            <span class="tech-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="m8 9-4 3 4 3M16 9l4 3-4 3M13 5l-2 14" />
-              </svg>
-            </span>
-            <span><strong>Vanilla HTML, CSS, JS</strong><span>No framework and no build step</span></span>
-          </div>
-          <div class="tech-card" data-reveal>
-            <span class="tech-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8" />
-              </svg>
-            </span>
-            <span><strong>Pydantic settings</strong><span>Environment-driven configuration</span></span>
-          </div>
-          <div class="tech-card" data-reveal>
-            <span class="tech-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="m9 11 2 2 4-4" /><path d="M12 3 4 7v6c0 4.5 3.4 7.4 8 8 4.6-.6 8-3.5 8-8V7l-8-4Z" />
-              </svg>
-            </span>
-            <span><strong>pytest</strong><span>Isolated tests with fake LLM and embeddings</span></span>
+          <div class="tech-item">
+            <span class="tech-item__mark" aria-hidden="true">JS</span>
+            <span><strong>Vanilla HTML, CSS, JS</strong><span>No framework, no build step</span></span>
           </div>
         </div>
 
-        <p class="tech-note">Chat generation uses the Groq API, embeddings come from the Google Gemini Embedding API, document vectors and long-term memories live in separate Qdrant Cloud collections, recent turns live in the application database, and accounts live in Neon PostgreSQL. No API keys or passwords are exposed to the browser.</p>
+        <p class="tech-note">Chat generation uses Groq, embeddings come from Google Gemini, document vectors and long-term memories live in separate Qdrant Cloud collections, recent turns live in the application database, and accounts live in Neon PostgreSQL. No API keys or passwords reach the browser.</p>
       </div>
     </section>
 
-    <!-- ================================================================= cta -->
+    <!-- ================================================================== CTA -->
     <section class="section" id="start">
       <div class="container">
         <div class="cta-band" data-reveal>
-          <h2>Ready to Explore Your Documents?</h2>
+          <h2>Ready to explore your documents?</h2>
           <p>Sign in and upload your first file, or take the guided tour first to see exactly how authentication, retrieval and generation fit together.</p>
           <div class="cta-band__actions">
-            <a class="btn btn--primary" href="login.html">
-              Sign In / Open Chatbot
+            <a class="btn btn--primary" href="chat.html">
+              Open workspace
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M5 12h14M13 6l6 6-6 6" />
               </svg>
             </a>
-            <a class="btn btn--secondary" href="tour.html">Take the Guided Tour</a>
+            <a class="btn btn--secondary" href="about.html">Read about the build</a>
           </div>
         </div>
       </div>
@@ -488,14 +448,14 @@
               <span>Grounded RAG answers</span>
             </span>
           </a>
-          <p>A retrieval-augmented document assistant built as a complete, inspectable engineering project &mdash; not a demo mock-up.</p>
+          <p>A retrieval-augmented document assistant built as a complete, inspectable engineering project — not a demo mock-up.</p>
         </div>
 
         <div class="footer-col">
           <h3>Product</h3>
-          <a href="chat.html">Open chatbot</a>
-          <a href="tour.html?tour=rag">Explore the RAG engine</a>
-          <a href="tour.html?tour=app">How to use the app</a>
+          <a href="chat.html">Open workspace</a>
+          <a href="tour.html?tour=rag">How the engine works</a>
+          <a href="tour.html?tour=app">Using the app</a>
         </div>
 
         <div class="footer-col">

@@ -3,7 +3,8 @@
  *
  * Classic script (loaded with `defer`) so it also works when the site is opened
  * directly from disk. It only handles progressive enhancement: navigation,
- * scroll state and reveal-on-scroll. Nothing here is required to read the page.
+ * scroll state, reveal-on-scroll and the interactive preview/architecture tabs.
+ * Nothing here is required to read the page.
  */
 (function () {
   "use strict";
@@ -87,6 +88,72 @@
       observer.observe(item);
     });
   }
+
+  /* ------------------------------------------------------- accessible tabs */
+
+  /**
+   * Wire a WAI-ARIA tablist. Each tab carries a `data-*` value that matches a
+   * panel attribute, e.g. data-preview-tab="ask" ↔ data-preview-panel="ask".
+   */
+  function bindTablist(tablist, datasetKey, panelAttribute) {
+    if (!tablist) return;
+    var tabs = Array.prototype.slice.call(
+      tablist.querySelectorAll('[role="tab"]')
+    );
+    if (tabs.length === 0) return;
+
+    function selectTab(tab, moveFocus) {
+      tabs.forEach(function (item) {
+        var active = item === tab;
+        item.setAttribute("aria-selected", String(active));
+        item.tabIndex = active ? 0 : -1;
+
+        var panel = document.querySelector(
+          "[" + panelAttribute + '="' + item.dataset[datasetKey] + '"]'
+        );
+        if (panel) panel.hidden = !active;
+      });
+      if (moveFocus) tab.focus();
+    }
+
+    tabs.forEach(function (tab) {
+      tab.addEventListener("click", function () {
+        selectTab(tab, false);
+      });
+
+      tab.addEventListener("keydown", function (event) {
+        var index = tabs.indexOf(tab);
+        var next = null;
+
+        if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+          next = tabs[(index + 1) % tabs.length];
+        } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+          next = tabs[(index - 1 + tabs.length) % tabs.length];
+        } else if (event.key === "Home") {
+          next = tabs[0];
+        } else if (event.key === "End") {
+          next = tabs[tabs.length - 1];
+        }
+
+        if (next) {
+          event.preventDefault();
+          selectTab(next, true);
+        }
+      });
+    });
+  }
+
+  bindTablist(
+    document.querySelector(".preview-tabs"),
+    "previewTab",
+    "data-preview-panel"
+  );
+
+  bindTablist(
+    document.querySelector(".arch-stages"),
+    "arch",
+    "data-arch-panel"
+  );
 
   /* ---------------------------------------------------------------- footer */
 
