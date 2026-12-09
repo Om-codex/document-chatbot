@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="About the Document Chatbot: JWT authentication, per-user document isolation, Neon PostgreSQL, Qdrant Cloud RAG architecture, engineering decisions and limitations." />
+  <meta name="description" content="About the Document Chatbot: JWT authentication, per-user document isolation, Neon PostgreSQL, Qdrant Cloud RAG architecture, hybrid short-term and long-term memory, engineering decisions and limitations." />
   <title>About — Document Chatbot</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="css/site.css?v=1" />
@@ -68,7 +68,8 @@
         <p>
           This project is a complete retrieval-augmented generation application: a FastAPI
           backend with JWT authentication, a Neon-backed user store, a Qdrant Cloud vector
-          library with per-user isolation, a grounded answer chain, and a plain HTML/CSS/JS
+          library with per-user isolation, a grounded answer chain, hybrid memory that keeps
+          recent turns and durable preferences server-side, and a plain HTML/CSS/JS
           interface. It is small enough to read end to end, and honest about what it does
           not do.
         </p>
@@ -78,6 +79,7 @@
           <span class="about-fact">JWT auth + per-user isolation</span>
           <span class="about-fact">Neon PostgreSQL (psycopg v3)</span>
           <span class="about-fact">Qdrant Cloud</span>
+          <span class="about-fact">Hybrid memory: DB history + separate Qdrant collection</span>
           <span class="about-fact">Groq openai/gpt-oss-20b</span>
           <span class="about-fact">Gemini embeddings (768-dim)</span>
           <span class="about-fact">No frontend build step</span>
@@ -127,8 +129,8 @@
       <div class="container">
         <div class="section-head section-head--left" data-reveal>
           <span class="eyebrow">Architecture</span>
-          <h2>Two paths, one modular backend</h2>
-          <p>Ingestion writes to the vector library. Question answering reads from it. Select any component to see what it owns.</p>
+          <h2>Two paths, one modular backend, two memory layers</h2>
+          <p>Ingestion writes to the vector library. Question answering reads from it and assembles recent turns plus durable memories. Select any component to see what it owns.</p>
         </div>
 
         <div class="arch-layout" data-reveal>
@@ -175,6 +177,8 @@
               <div class="arch-flow">
                 <button class="arch-node" type="button" data-node="retriever" aria-pressed="false">Retriever</button>
                 <span class="arch-arrow" aria-hidden="true">→</span>
+                <button class="arch-node" type="button" data-node="memory-context" aria-pressed="false">Memory context</button>
+                <span class="arch-arrow" aria-hidden="true">→</span>
                 <button class="arch-node" type="button" data-node="prompt" aria-pressed="false">Prompt</button>
                 <span class="arch-arrow" aria-hidden="true">→</span>
                 <button class="arch-node" type="button" data-node="llm" aria-pressed="false">Groq LLM</button>
@@ -184,10 +188,13 @@
             </div>
 
             <div class="arch-lane">
-              <p class="arch-lane__title"><span>5</span>Storage and configuration</p>
+              <p class="arch-lane__title"><span>5</span>Storage, memory and configuration</p>
               <div class="arch-flow">
                 <button class="arch-node" type="button" data-node="uploads" aria-pressed="false">Temporary uploads</button>
-                <button class="arch-node" type="button" data-node="qdrant" aria-pressed="false">Qdrant Cloud</button>
+                <button class="arch-node" type="button" data-node="qdrant" aria-pressed="false">Document vectors</button>
+                <button class="arch-node" type="button" data-node="chat-history" aria-pressed="false">Chat history DB</button>
+                <button class="arch-node" type="button" data-node="memory-store" aria-pressed="false">Memory collection</button>
+                <button class="arch-node" type="button" data-node="memory-extract" aria-pressed="false">Memory extractor</button>
                 <button class="arch-node" type="button" data-node="settings" aria-pressed="false">config/settings.py</button>
               </div>
             </div>
@@ -233,13 +240,18 @@
           </article>
           <article class="module-card" data-reveal>
             <code>database/</code>
-            <h3>User persistence</h3>
-            <p>SQLAlchemy engine and <code>User</code> model. <code>DATABASE_URL</code> selects Neon PostgreSQL via psycopg v3 or the SQLite fallback; <code>init_db.py</code> creates tables at startup.</p>
+            <h3>User and conversation persistence</h3>
+            <p>SQLAlchemy engine plus <code>User</code>, <code>ChatSession</code> and <code>ChatMessage</code> models. <code>DATABASE_URL</code> selects Neon PostgreSQL via psycopg v3 or the SQLite fallback; <code>init_db.py</code> creates tables at startup. <code>chat_history.py</code> inserts each finished turn as one atomic human + AI row.</p>
           </article>
           <article class="module-card" data-reveal>
             <code>services/</code>
             <h3>Application services</h3>
-            <p><code>document_service.py</code> streams and validates uploads, lists the library and deletes documents. <code>chat_service.py</code> validates document selection, builds the retriever and runs the chain. Both are scoped to the authenticated <code>user_id</code>.</p>
+            <p><code>document_service.py</code> streams and validates uploads, lists the library and deletes documents. <code>chat_service.py</code> validates document selection, assembles hybrid memory context, runs the chain and persists the turn. Both are scoped to the authenticated <code>user_id</code>.</p>
+          </article>
+          <article class="module-card" data-reveal>
+            <code>memory/</code>
+            <h3>Hybrid memory</h3>
+            <p>Loads recent turns, searches durable memories with a history-aware query, deduplicates and applies a shared token budget. A single background thread extracts new memories with Groq and writes them to the separate <code>user_memory_gemini</code> collection. Every operation is owner-scoped and fail-open.</p>
           </article>
           <article class="module-card" data-reveal>
             <code>ingestion/</code>
@@ -264,7 +276,7 @@
           <article class="module-card" data-reveal>
             <code>chains/</code>
             <h3>Prompt and answer chain</h3>
-            <p>The real prompt template and the LCEL chain that retrieves, formats context, calls the model, parses text and short-circuits empty retrieval.</p>
+            <p>The real prompt template and the LCEL chain that retrieves, formats document context, adds history and memory sections, calls the model, parses text and short-circuits empty retrieval.</p>
           </article>
           <article class="module-card" data-reveal>
             <code>generation/</code>
@@ -274,7 +286,7 @@
           <article class="module-card" data-reveal>
             <code>config/ + utils/</code>
             <h3>Configuration and shared helpers</h3>
-            <p>Environment-driven settings, filename sanitisation, document-ID validation, file-signature checks and logging setup.</p>
+            <p>Environment-driven settings, including memory enablement, window size, retrieval depth and token budget; plus filename sanitisation, document-ID validation, file-signature checks and logging setup.</p>
           </article>
         </div>
       </div>
@@ -386,6 +398,15 @@
               <p>Tables are created at startup. A database outage is logged without preventing the app from starting, but DB-backed auth requests fail until the database is reachable again. The SQLite fallback is not durable on Render.</p>
             </div>
           </details>
+
+          <details class="decision">
+            <summary><span class="decision__tag decision__tag--doc">ADR-15</span> Hybrid memory in two separate layers</summary>
+            <div class="decision__body">
+              <p>Recent human/AI turns live in the <code>chat_sessions</code> and <code>chat_messages</code> tables and are loaded per authenticated user. Durable facts, preferences, goals and constraints are extracted by Groq, embedded by Gemini and stored in a <strong>separate</strong> Qdrant collection (<code>user_memory_gemini</code>). The browser never sends history; the chat request and response schemas are unchanged.</p>
+              <p>Keeping memory in its own collection preserves the document-evidence rule: memory points use their own payloads, user filters and deterministic UUID namespace, so they can never appear in <code>retrieved_chunks</code>. Every read, write and delete filters on <code>metadata.user_id</code>.</p>
+              <p>Memory is best-effort and fail-open. A memory failure is logged and the document answer still returns. Writes run in one in-process background thread, so queued work is lost on restart and a newly extracted memory may not be available on the immediate next turn. There is no viewer, edit or clear endpoint yet; “Clear chat” only clears the current browser view.</p>
+            </div>
+          </details>
         </div>
       </div>
     </section>
@@ -405,6 +426,8 @@
           <li>PDF, TXT and DOCX ingestion, plus a paste-text dialog that uses the same pipeline.</li>
           <li>Google Gemini Embedding API with <code>gemini-embedding-2</code>, 768-dimensional vectors.</li>
           <li>Grounded prompting with an explicit instruction to admit when the context does not contain the answer.</li>
+          <li>Hybrid memory: recent turns in the application database and durable preferences in a separate, owner-scoped Qdrant collection.</li>
+          <li>History and memories are prompt context only; they never appear in <code>retrieved_chunks</code> or replace document evidence.</li>
           <li>Source citations with filename, chunk index and page metadata when available.</li>
           <li>Document-scoped retrieval and a configurable top-k between 1 and 20.</li>
           <li>Content-addressed document IDs with safe replacement of re-uploaded files.</li>
@@ -427,8 +450,9 @@
           <div class="tech-card" data-reveal><span class="tech-icon">API</span><span><strong>FastAPI 0.162</strong><span>Typed routes, validation, static hosting</span></span></div>
           <div class="tech-card" data-reveal><span class="tech-icon">LC</span><span><strong>LangChain 1.x</strong><span>Loaders, splitter, retriever, LCEL chain</span></span></div>
           <div class="tech-card" data-reveal><span class="tech-icon">JWT</span><span><strong>PyJWT + pwdlib</strong><span>Bearer tokens, Argon2 password hashes</span></span></div>
-          <div class="tech-card" data-reveal><span class="tech-icon">PG</span><span><strong>Neon PostgreSQL</strong><span>SQLAlchemy + psycopg v3 user store</span></span></div>
-          <div class="tech-card" data-reveal><span class="tech-icon">QD</span><span><strong>Qdrant Cloud</strong><span>768-dim collection, per-user filters</span></span></div>
+          <div class="tech-card" data-reveal><span class="tech-icon">PG</span><span><strong>Neon PostgreSQL</strong><span>SQLAlchemy + psycopg v3 user and conversation store</span></span></div>
+          <div class="tech-card" data-reveal><span class="tech-icon">QD</span><span><strong>Qdrant Cloud</strong><span>768-dim document collection, per-user filters</span></span></div>
+          <div class="tech-card" data-reveal><span class="tech-icon">HM</span><span><strong>Hybrid memory</strong><span>SQLAlchemy turns + separate user_memory_gemini collection</span></span></div>
           <div class="tech-card" data-reveal><span class="tech-icon">GQ</span><span><strong>Groq + gpt-oss-20b</strong><span>Chat generation, temperature 0</span></span></div>
           <div class="tech-card" data-reveal><span class="tech-icon">GE</span><span><strong>Google Gemini</strong><span>gemini-embedding-2, 768-dim API</span></span></div>
           <div class="tech-card" data-reveal><span class="tech-icon">PD</span><span><strong>Pydantic Settings</strong><span>Environment-driven configuration</span></span></div>
@@ -458,6 +482,9 @@
               <li>The JWT is held in <code>localStorage</code>, so an XSS flaw could expose it; HttpOnly cookie sessions are not implemented yet.</li>
               <li>Responses are not streamed; the answer appears when the request completes.</li>
               <li>Grounded prompting reduces invented answers but cannot guarantee correctness.</li>
+              <li>Hybrid memory is best-effort and in-process: there is no memory viewer, edit or clear endpoint, and “Clear chat” only clears the on-screen conversation.</li>
+              <li>Background memory extraction can be lost on restart, so a new memory may not be available on the immediate next turn.</li>
+              <li>Recent turns, the current question and matching memories are sent to Groq; memory text is also embedded by Gemini. There is no PII redaction or provider retention control.</li>
             </ul>
           </div>
 
@@ -465,6 +492,7 @@
             <span class="info-panel__label">Not implemented — future work</span>
             <h3>Possible next steps</h3>
             <ul>
+              <li>Memory viewer, edit and clear endpoints, plus retention controls for stored turns and extracted memories.</li>
               <li>Hybrid retrieval with a keyword index, followed by a reranker.</li>
               <li>OCR for scanned documents and better table extraction.</li>
               <li>Streaming answers with incremental source rendering.</li>
