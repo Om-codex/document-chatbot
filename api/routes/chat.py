@@ -33,7 +33,13 @@ router = APIRouter(
 @router.post("/", response_model=ChatResponse)
 def chat(request: ChatRequest, current_user: User = Depends(get_current_user)):
     try:
-        return chat_with_documents(request.question, current_user.id, request.doc_ids, request.k)
+        return chat_with_documents(
+            request.question,
+            current_user.id,
+            request.doc_ids,
+            request.k,
+            reasoning_effort=request.reasoning_effort,
+        )
 
     except ChatValidationError as exc:
         raise api_error(400, "INVALID_REQUEST", str(exc))

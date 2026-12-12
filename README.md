@@ -402,13 +402,15 @@ envelope; see [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) for the exact shape
 ### Chat request and response
 
 ```json
-{ "question": "What does chapter 3 say about caching?", "doc_ids": null, "k": 3 }
+{ "question": "What does chapter 3 say about caching?", "doc_ids": null, "k": 3, "reasoning_effort": null }
 ```
 
 `doc_ids: null` (or omitted) searches all of the user's documents. A non-empty
 array searches only those IDs; `[]` is treated as "all" for backward
 compatibility. `k` is 1–20. `question` is trimmed and limited to 4,000
-characters.
+characters. `reasoning_effort` is optional (`low`, `medium`, `high`, or `null`
+for the model default) and is applied only for gpt-oss models; the chat
+workspace exposes it as a setting.
 
 Any `user_id` field in the body is ignored. The server always uses the user ID
 from the validated JWT.

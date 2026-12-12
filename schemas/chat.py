@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field, field_validator
 
 from config.settings import settings
@@ -31,6 +33,14 @@ class ChatRequest(BaseModel):
         ge=1,
         le=settings.max_top_k,
         description="Number of document chunks to retrieve.",
+    )
+
+    reasoning_effort: Literal["low", "medium", "high"] | None = Field(
+        default=None,
+        description=(
+            "Optional Groq reasoning effort for gpt-oss models. "
+            "Omit to use the model default."
+        ),
     )
 
     @field_validator("question")

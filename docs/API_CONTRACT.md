@@ -231,7 +231,8 @@ JSON body:
 {
   "question": "What does chapter 3 say about caching?",
   "doc_ids": null,
-  "k": 3
+  "k": 3,
+  "reasoning_effort": "medium"
 }
 ```
 
@@ -240,9 +241,11 @@ JSON body:
 | `question` | 1–4,000 characters, trimmed, required |
 | `doc_ids` | `null`/omitted = search **all** documents. A non-empty array of 64-char IDs = search only those. `[]` is treated as "all" for backward compatibility |
 | `k` | optional, 1–20; defaults to `DEFAULT_TOP_K` (3) |
+| `reasoning_effort` | optional; one of `"low"`, `"medium"`, `"high"`, or `null`/omitted for the model default. Only applied when the configured model is a gpt-oss model |
 
 Conversation history and long-term memory are **server-side**. The request body
-is unchanged: callers do not send history, memories or a session ID. The server
+is unchanged apart from the optional `reasoning_effort` hint: callers do not
+send history, memories or a session ID. The server
 uses the authenticated user's ID, loads recent turns plus relevant long-term
 memories, and persists the finished turn. Memory is best-effort: a memory
 failure never fails the request.
@@ -351,7 +354,7 @@ curl.exe -X POST http://127.0.0.1:8000/api/documents/upload `
 Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/chat/ `
   -Headers $authHeaders `
   -ContentType 'application/json' `
-  -Body '{"question":"What is the main topic?","doc_ids":null,"k":3}'
+  -Body '{"question":"What is the main topic?","doc_ids":null,"k":3,"reasoning_effort":null}'
 
 Invoke-RestMethod -Method Delete `
   http://127.0.0.1:8000/api/documents/<64-hex-doc-id> -Headers $authHeaders

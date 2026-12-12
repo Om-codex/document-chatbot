@@ -63,6 +63,53 @@ def test_chat_rejects_invalid_k(client, indexed_txt, k):
     assert response.status_code == 422
 
 
+@pytest.mark.parametrize("effort", ["low", "medium", "high"])
+def test_chat_forwards_reasoning_effort(client, indexed_txt, monkeypatch, effort):
+    captured = {}
+
+    class Chain:
+        def invoke(self, _question):
+            return {"answer": "Effort applied.", "sources": []}
+
+    def fake_chain(**kwargs):
+        captured.update(kwargs)
+        return Chain()
+
+    monkeypatch.setattr(chat_service, "get_qa_chain", fake_chain)
+
+    response = _chat(client, question="What is caching?", reasoning_effort=effort)
+
+    assert response.status_code == 200, response.text
+    assert captured["reasoning_effort"] == effort
+
+
+def test_chat_reasoning_effort_defaults_to_none(client, indexed_txt, monkeypatch):
+    captured = {}
+
+    class Chain:
+        def invoke(self, _question):
+            return {"answer": "Default effort.", "sources": []}
+
+    def fake_chain(**kwargs):
+        captured.update(kwargs)
+        return Chain()
+
+    monkeypatch.setattr(chat_service, "get_qa_chain", fake_chain)
+
+    response = _chat(client, question="What is caching?")
+
+    assert response.status_code == 200, response.text
+    assert captured["reasoning_effort"] is None
+
+
+@pytest.mark.parametrize("effort", ["extreme", "HIGH", "", "lo"])
+def test_chat_rejects_invalid_reasoning_effort(client, indexed_txt, effort):
+    response = _chat(client, question="What is caching?", reasoning_effort=effort)
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "VALIDATION_ERROR"
+
+
 @pytest.mark.parametrize("body", [
     {"question": "What is caching?"},
     {"question": "What is caching?", "doc_ids": None},

@@ -69,6 +69,35 @@ def _normalize_doc_ids(doc_ids: list[str] | None) -> list[str] | None:
     return cleaned
 
 
+ALLOWED_REASONING_EFFORTS = frozenset({"low", "medium", "high"})
+
+
+def _normalize_reasoning_effort(value: str | None) -> str | None:
+    """Validate the optional Groq reasoning-effort hint.
+
+    The API schema already restricts this, but the service can be called
+    directly, so defend the boundary here as well.
+    """
+
+    if value is None:
+        return None
+
+    if not isinstance(value, str):
+        raise ChatValidationError("reasoning_effort must be a string.")
+
+    cleaned = value.strip().lower()
+
+    if not cleaned:
+        return None
+
+    if cleaned not in ALLOWED_REASONING_EFFORTS:
+        raise ChatValidationError(
+            "reasoning_effort must be one of: low, medium, high."
+        )
+
+    return cleaned
+
+
 def _ensure_documents_available(user_id: int, doc_ids: list[str] | None) -> None:
     """Fail early with a clear error instead of asking the LLM about nothing."""
 
@@ -137,6 +166,7 @@ def chat_with_documents(
     user_id: int,
     doc_ids: list[str] | None,
     k: int,
+    reasoning_effort: str | None = None,
 ) -> dict:
     """Run retrieval + generation and return the answer with source chunks."""
 
@@ -154,12 +184,15 @@ def chat_with_documents(
         raise ChatValidationError(f"k must be between 1 and {settings.max_top_k}.")
 
     normalized_doc_ids = _normalize_doc_ids(doc_ids)
+    normalized_reasoning_effort = _normalize_reasoning_effort(reasoning_effort)
 
     logger.info(
-        "Chat request started: question_length=%d k=%d selected_documents=%s",
+        "Chat request started: question_length=%d k=%d selected_documents=%s "
+        "reasoning_effort=%s",
         len(question),
         k,
         len(normalized_doc_ids) if normalized_doc_ids else "all",
+        normalized_reasoning_effort or "default",
     )
 
     _ensure_documents_available_started = time.perf_counter()
@@ -201,6 +234,7 @@ def chat_with_documents(
             user_id=user_id,
             history_text=history_text,
             memories_text=memories_text,
+            reasoning_effort=normalized_reasoning_effort,
         )
     except LLMError:
         raise

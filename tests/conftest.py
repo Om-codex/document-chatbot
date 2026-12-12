@@ -210,7 +210,7 @@ def fake_llm(monkeypatch: pytest.MonkeyPatch):
     """Patch the QA chain's LLM with a deterministic fake chat model."""
 
     model = FakeListChatModel(responses=["Test answer grounded in the context."])
-    monkeypatch.setattr("chains.qa_chain.get_llm", lambda: model)
+    monkeypatch.setattr("chains.qa_chain.get_llm", lambda **_kwargs: model)
     return model
 
 

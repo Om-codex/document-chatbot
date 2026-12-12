@@ -58,12 +58,14 @@ def get_qa_chain(
     user_id: int | None = None,
     history_text: str = "",
     memories_text: str = "",
+    reasoning_effort: str | None = None,
 ):
     """Build the LCEL retrieval + answer chain.
 
     ``user_id`` scopes retrieval to the authenticated user's chunks.
     ``history_text`` and ``memories_text`` are prompt context only; the source
     chunks returned to the API still come solely from document retrieval.
+    ``reasoning_effort`` is forwarded to the model when supported.
     """
 
     if doc_ids is not None and not doc_ids:
@@ -71,7 +73,11 @@ def get_qa_chain(
 
     retriever = get_retriever(k=k, doc_ids=doc_ids, user_id=user_id)
     prompt = get_rag_prompt()
-    llm = get_llm()
+    llm = (
+        get_llm(reasoning_effort=reasoning_effort)
+        if reasoning_effort
+        else get_llm()
+    )
 
     retrieval_chain = RunnableParallel(
         {
