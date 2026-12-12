@@ -35,11 +35,6 @@ class Settings(BaseSettings):
     app_version: str = "1.0.0"
     log_level: str = "INFO"
 
-    # Warm process-local clients and provider connections in a background
-    # thread at startup so the first chat request does not pay the full
-    # one-time initialisation cost. Disable in tests.
-    warmup_enabled: bool = True
-
     # JSON list in .env, e.g. CORS_ALLOW_ORIGINS=["http://127.0.0.1:5500"]
     cors_allow_origins: list[str] = ["*"]
 
@@ -49,7 +44,7 @@ class Settings(BaseSettings):
 
     groq_api_key: SecretStr | None = None
 
-    llm_model: str = "openai/gpt-oss-20b"
+    llm_model: str = "openai/gpt-oss-120b"
     llm_temperature: float = 0.0
     llm_max_retries: int = 2
     llm_timeout_seconds: float = 60.0
@@ -121,14 +116,10 @@ class Settings(BaseSettings):
     memory_long_term_ratio: float = 0.40
 
     # -------------------------------------
-    # Request Timeouts
+    # HTTP Client Timeouts
     # -------------------------------------
 
-    # Inbound timeout applied by RequestTimeoutMiddleware in app.py. This must
-    # stay comfortably above the slowest legitimate chat/upload request, and
-    # above llm_timeout_seconds so LLM_TIMEOUT can be reported instead of a
-    # generic REQUEST_TIMEOUT. Provider-specific timeouts are configured by
-    # llm_timeout_seconds and qdrant_timeout_seconds.
+    # Timeout for outbound HTTP requests to Qdrant, Groq, and Gemini APIs.
     http_request_timeout_seconds: float = 90.0
 
     # -------------------------------------
