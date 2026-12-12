@@ -79,8 +79,13 @@ def _user_doc_id_filter(user_id: int, doc_id: str) -> Filter:
     )
 
 
+@lru_cache(maxsize=1)
 def _get_qdrant_client() -> QdrantClient:
-    """Create a Qdrant Cloud client from environment credentials."""
+    """Return a cached Qdrant Cloud client from environment credentials.
+
+    The client owns an HTTP connection pool, so caching it avoids a fresh TLS
+    handshake for every document listing and vector-store access.
+    """
 
     if settings.qdrant_api_key is None:
         raise ValueError("QDRANT_API_KEY is not configured.")

@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -23,6 +24,40 @@ from utils.logging_config import configure_logging
 configure_logging(settings.log_level)
 
 logger = logging.getLogger(__name__)
+
+
+def _warmup_step(name: str, func) -> None:
+    """Run one best-effort warm-up step without ever failing startup."""
+    try:
+        func()
+        logger.info("Dependency warm-up completed: %s", name)
+    except Exception as exc:
+        logger.warning(
+            "Dependency warm-up failed (%s): %s",
+            name,
+            type(exc).__name__,
+        )
+
+
+def _warmup_dependencies() -> None:
+    """Initialise cached clients before the first user request.
+
+    The first chat request otherwise pays for client construction, collection
+    checks and provider TLS handshakes, which can push it past the inbound
+    request timeout. Imports are local so startup does not gain new import-time
+    dependencies.
+    """
+    from embeddings.embedding_model import get_embedding_model
+    from generation.llm import get_llm
+    from memory import qdrant_memory
+    from memory.context import count_tokens
+    from vectorstore.qdrant_store import get_vector_store
+
+    _warmup_step("embedding model", get_embedding_model)
+    _warmup_step("llm client", get_llm)
+    _warmup_step("vector store", get_vector_store)
+    _warmup_step("memory store", qdrant_memory.warm_memory_store)
+    _warmup_step("tokenizer", lambda: count_tokens("warm-up"))
 
 
 @asynccontextmanager
@@ -50,6 +85,14 @@ async def lifespan(_: FastAPI):
         logger.warning(
             "GROQ_API_KEY is not configured. Chat requests will fail until it is set."
         )
+
+    if settings.warmup_enabled:
+        threading.Thread(
+            target=_warmup_dependencies,
+            name="dependency-warmup",
+            daemon=True,
+        ).start()
+        logger.info("Dependency warm-up started in the background.")
 
     yield
 

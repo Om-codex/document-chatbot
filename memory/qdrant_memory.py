@@ -33,6 +33,11 @@ COLLECTION_NAME = settings.memory_collection_name
 VECTOR_SIZE = settings.embedding_dimensions
 UPSERT_BATCH_SIZE = settings.qdrant_upsert_batch_size
 
+# Collections and payload indexes are process-wide schema, so verify them once
+# instead of on every search/upsert. Reset via ``reset_schema_cache()`` when the
+# collection is recreated or config changes.
+_schema_ready = False
+
 DISTANCE = (
     Distance.COSINE
     if settings.qdrant_distance.lower() == "cosine"
@@ -101,9 +106,20 @@ def _ensure_payload_indexes(client: QdrantClient) -> None:
             )
 
 
+def reset_schema_cache() -> None:
+    """Force the next ``_ensure_collection`` call to re-check the schema."""
+    global _schema_ready
+    _schema_ready = False
+
+
 def _ensure_collection(client: QdrantClient) -> None:
-    """Create the memory collection if missing, then ensure indexes."""
+    """Create the memory collection if missing, then ensure indexes once."""
+    global _schema_ready
+
     _assert_separate_collection()
+
+    if _schema_ready:
+        return
 
     if not client.collection_exists(COLLECTION_NAME):
         try:
@@ -127,6 +143,12 @@ def _ensure_collection(client: QdrantClient) -> None:
             logger.info("Memory collection %s already exists.", COLLECTION_NAME)
 
     _ensure_payload_indexes(client)
+    _schema_ready = True
+
+
+def warm_memory_store() -> None:
+    """Initialise the memory client and schema ahead of the first request."""
+    _ensure_collection(get_qdrant_client())
 
 
 def _user_filter(

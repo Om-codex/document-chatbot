@@ -26,6 +26,10 @@ if os.getenv("RUN_REAL_LLM_TESTS") != "1":
     os.environ["GROQ_API_KEY"] = "test-key"
 os.environ.setdefault("LOG_LEVEL", "WARNING")
 
+# The suite uses fake clients and in-memory Qdrant; background warm-up would
+# race with those fixtures and could touch real providers.
+os.environ["WARMUP_ENABLED"] = "false"
+
 # Never let the suite write to a Neon database configured in .env.
 _TEST_DB_DIR = tempfile.mkdtemp(prefix="document-chatbot-tests-")
 os.environ["DATABASE_URL"] = f"sqlite:///{_TEST_DB_DIR}/users.db"
@@ -140,6 +144,7 @@ def reset_process_caches():
     get_llm.cache_clear()
     qdrant_store.get_vector_store.cache_clear()
     memory_qdrant.get_qdrant_client.cache_clear()
+    memory_qdrant.reset_schema_cache()
     get_extraction_chain.cache_clear()
     get_query_rewriter.cache_clear()
     memory_context._get_encoding.cache_clear()
@@ -150,6 +155,7 @@ def reset_process_caches():
     get_llm.cache_clear()
     qdrant_store.get_vector_store.cache_clear()
     memory_qdrant.get_qdrant_client.cache_clear()
+    memory_qdrant.reset_schema_cache()
     get_extraction_chain.cache_clear()
     get_query_rewriter.cache_clear()
     memory_context._get_encoding.cache_clear()
