@@ -293,13 +293,14 @@ export function createRealApi() {
       return request(`/api/documents/${encodeURIComponent(docId)}`, { method: "DELETE" });
     },
 
-    chat({ question, documentIds = null, topK = CONFIG.defaultTopK, signal }) {
+    chat({ question, documentIds = null, topK = CONFIG.defaultTopK, reasoningEffort = null, signal }) {
       return request("/api/chat/", {
         method: "POST",
         body: {
           question,
           doc_ids: documentIds,
           k: topK,
+          reasoning_effort: reasoningEffort || null,
         },
         signal,
         timeoutMs: CONFIG.requestTimeoutMs,

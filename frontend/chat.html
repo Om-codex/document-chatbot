@@ -260,6 +260,20 @@
                    aria-label="Number of source chunks to retrieve (1 to 20)" />
           </div>
           <div class="setting-row">
+            <label for="reasoning-effort">
+              <span>Reasoning effort</span>
+              <small>gpt-oss thinking depth</small>
+            </label>
+            <select id="reasoning-effort"
+                    title="Higher effort can improve complex answers but takes longer"
+                    aria-label="Reasoning effort for the chat model">
+              <option value="">Default</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select>
+          </div>
+          <div class="setting-row">
             <label>
               <span>Memory</span>
               <small>Server-side recent turns</small>

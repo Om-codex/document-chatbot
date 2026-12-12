@@ -317,7 +317,7 @@ export function createMockApi() {
       };
     },
 
-    async chat({ question, documentIds = null, topK = CONFIG.defaultTopK, signal } = {}) {
+    async chat({ question, documentIds = null, topK = CONFIG.defaultTopK, reasoningEffort = null, signal } = {}) {
       const cleanQuestion = String(question || "").trim();
       if (!cleanQuestion) {
         throw new ApiError("Enter a question first.", { code: "INVALID_REQUEST", status: 400 });
@@ -326,7 +326,9 @@ export function createMockApi() {
         throw new ApiError("Question is too long.", { code: "INVALID_REQUEST", status: 400 });
       }
 
-      await wait(CONFIG.mockLatencyMs, signal);
+      const effortFactor =
+        reasoningEffort === "high" ? 1.5 : reasoningEffort === "low" ? 0.7 : 1;
+      await wait(Math.round(CONFIG.mockLatencyMs * effortFactor), signal);
 
       if (documents.length === 0) {
         throw new ApiError("No documents are indexed yet. Upload one first.", {

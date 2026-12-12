@@ -66,6 +66,7 @@ const dom = {
   sendBtn: document.getElementById("send-btn"),
   composerHint: document.getElementById("composer-hint"),
   topK: document.getElementById("top-k"),
+  reasoningEffort: document.getElementById("reasoning-effort"),
   clearChat: document.getElementById("clear-chat"),
   toggleFullscreen: document.getElementById("toggle-fullscreen"),
   chatEl: null,
@@ -118,6 +119,7 @@ const state = {
   loaded: false,
   health: null,
   topK: readStoredTopK(),
+  reasoningEffort: readStoredReasoningEffort(),
   isFullscreen: readStoredFullscreen(),
   activeMessage: null,
   activeUserMessage: null,
@@ -214,6 +216,36 @@ function storeTopK(value) {
     // Storage can be unavailable (private mode / blocked cookies). The value
     // still applies to the current session.
   }
+}
+
+function normalizeReasoningEffort(value) {
+  const cleaned = String(value || "").trim().toLowerCase();
+  return ["low", "medium", "high"].includes(cleaned) ? cleaned : "";
+}
+
+function readStoredReasoningEffort() {
+  try {
+    return normalizeReasoningEffort(
+      window.localStorage.getItem(CONFIG.reasoningEffortStorageKey),
+    );
+  } catch {
+    return "";
+  }
+}
+
+function storeReasoningEffort(value) {
+  try {
+    window.localStorage.setItem(CONFIG.reasoningEffortStorageKey, String(value));
+  } catch {
+    // Storage can be unavailable (private mode / blocked cookies).
+  }
+}
+
+function applyReasoningEffortFromInput() {
+  const value = normalizeReasoningEffort(dom.reasoningEffort.value);
+  state.reasoningEffort = value;
+  dom.reasoningEffort.value = value;
+  storeReasoningEffort(value);
 }
 
 function readStoredFullscreen() {
@@ -1515,6 +1547,7 @@ async function requestAnswer(question) {
       question,
       documentIds,
       topK: state.topK,
+      reasoningEffort: state.reasoningEffort || null,
       signal: controller.signal,
     });
 
@@ -1782,6 +1815,7 @@ function bindEvents() {
   dom.topK.addEventListener("input", () => applyTopKFromInput());
   dom.topK.addEventListener("change", () => applyTopKFromInput({ commit: true }));
   dom.topK.addEventListener("blur", () => applyTopKFromInput({ commit: true }));
+  dom.reasoningEffort.addEventListener("change", applyReasoningEffortFromInput);
 
   dom.question.addEventListener("input", () => {
     autoGrow();
@@ -1907,6 +1941,7 @@ async function init() {
 
   renderMode();
   dom.topK.value = String(state.topK);
+  dom.reasoningEffort.value = state.reasoningEffort;
   bindEvents();
   dom.chatEl = document.querySelector("main.chat");
   if (state.isFullscreen) setFullscreen(true);

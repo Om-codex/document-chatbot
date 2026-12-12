@@ -41,6 +41,7 @@ export const CONFIG = {
   maxTopK: 20,
   defaultTopK: 3,
   topKStorageKey: "document-chatbot.topK",
+  reasoningEffortStorageKey: "document-chatbot.reasoning-effort",
   fullscreenStorageKey: "document-chatbot.fullscreen",
   leftSidebarStorageKey: "document-chatbot.sidebar.left",
   rightSidebarStorageKey: "document-chatbot.sidebar.right",
