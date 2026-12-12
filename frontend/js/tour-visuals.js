@@ -200,7 +200,7 @@ budget:   2,000 tokens · 40% long-term</pre>
       ${arrow()}
       ${node("Answer text", "parsed by StrOutputParser")}
       <div class="tv-chip-row">
-        ${chip("max_tokens 1024")}
+        ${chip("max_tokens 4096")}
         ${chip("timeout 60 s")}
         ${chip("max_retries 2")}
       </div>

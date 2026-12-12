@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     llm_temperature: float = 0.0
     llm_max_retries: int = 2
     llm_timeout_seconds: float = 60.0
-    llm_max_tokens: int = 1024
+    llm_max_tokens: int = 4096
 
     # -------------------------------------
     # Embedding Configuration

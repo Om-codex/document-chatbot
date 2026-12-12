@@ -295,7 +295,7 @@ old `postgresql+psycopg2://` scheme is no longer supported.
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
 | `LLM_MODEL` | `openai/gpt-oss-120b` | Groq free tier; `gpt-oss-20b` is a lighter fallback |
 | `LLM_TEMPERATURE` | `0` | Deterministic answers |
-| `LLM_MAX_TOKENS` | `1024` | Maximum generated tokens |
+| `LLM_MAX_TOKENS` | `4096` | Maximum generated tokens; shared with reasoning tokens on gpt-oss models |
 | `LLM_MAX_RETRIES` | `2` | Retries on transient provider errors |
 | `LLM_TIMEOUT_SECONDS` | `60` | Per-request LLM timeout |
 | `GEMINI_EMBEDDING_MODEL` | `gemini-embedding-2` | Google Gemini Embedding API model |
