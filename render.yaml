@@ -40,7 +40,9 @@ services:
       - key: QDRANT_TIMEOUT_SECONDS
         value: 30
       - key: HTTP_REQUEST_TIMEOUT_SECONDS
-        value: 30
+        value: 90
+      - key: WARMUP_ENABLED
+        value: "true"
       - key: MEMORY_ENABLED
         value: "true"
       - key: MEMORY_QUERY_REWRITE_ENABLED
