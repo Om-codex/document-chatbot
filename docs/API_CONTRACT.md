@@ -135,7 +135,7 @@ as `total_documents`.
   "status": "ok",
   "app_name": "Document Chatbot API",
   "app_version": "1.0.0",
-  "llm_model": "openai/gpt-oss-20b",
+  "llm_model": "openai/gpt-oss-120b",
   "embedding_model": "gemini-embedding-2",
   "collection": "document_collection_v2_gemini"
 }

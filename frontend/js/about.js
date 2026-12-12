@@ -146,7 +146,7 @@ const DETAILS = {
   llm: {
     kicker: "Generation",
     title: "Groq LLM",
-    body: "A cached ChatGroq client using openai/gpt-oss-20b at temperature 0, with a 1,024-token output limit and SDK-level retries. Provider errors are translated into typed exceptions.",
+    body: "A cached ChatGroq client using openai/gpt-oss-120b at temperature 0, with a 1,024-token output limit and SDK-level retries. Provider errors are translated into typed exceptions.",
     file: "generation/llm.py · generation/exceptions.py",
     owns: "Model configuration and provider error translation",
     talks: "Chain, then the chat service",

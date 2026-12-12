@@ -83,7 +83,7 @@
           <span class="about-fact">Neon PostgreSQL (psycopg v3)</span>
           <span class="about-fact">Qdrant Cloud</span>
           <span class="about-fact">Hybrid memory: DB history + separate Qdrant collection</span>
-          <span class="about-fact">Groq openai/gpt-oss-20b</span>
+          <span class="about-fact">Groq openai/gpt-oss-120b</span>
           <span class="about-fact">Gemini embeddings (768-dim)</span>
           <span class="about-fact">No frontend build step</span>
         </div>
@@ -308,7 +308,7 @@
           <details class="decision">
             <summary><span class="decision__tag decision__tag--design">ADR-1</span> Groq for chat, Gemini Embedding API</summary>
             <div class="decision__body">
-              <p>Chat generation uses Groq's <code>openai/gpt-oss-20b</code> at temperature 0. Embeddings use Google's <code>gemini-embedding-2</code> via the Gemini Embedding API. This keeps ingestion free of local model downloads while keeping generation fast and inexpensive.</p>
+              <p>Chat generation uses Groq's <code>openai/gpt-oss-120b</code> at temperature 0. Embeddings use Google's <code>gemini-embedding-2</code> via the Gemini Embedding API. This keeps ingestion free of local model downloads while keeping generation fast and inexpensive.</p>
               <p>The consequence is a network dependency for both chat and embeddings, subject to provider rate limits and availability.</p>
             </div>
           </details>
@@ -456,7 +456,7 @@
           <div class="tech-card" data-reveal><span class="tech-icon">PG</span><span><strong>Neon PostgreSQL</strong><span>SQLAlchemy + psycopg v3 user and conversation store</span></span></div>
           <div class="tech-card" data-reveal><span class="tech-icon">QD</span><span><strong>Qdrant Cloud</strong><span>768-dim document collection, per-user filters</span></span></div>
           <div class="tech-card" data-reveal><span class="tech-icon">HM</span><span><strong>Hybrid memory</strong><span>SQLAlchemy turns + separate user_memory_gemini collection</span></span></div>
-          <div class="tech-card" data-reveal><span class="tech-icon">GQ</span><span><strong>Groq + gpt-oss-20b</strong><span>Chat generation, temperature 0</span></span></div>
+          <div class="tech-card" data-reveal><span class="tech-icon">GQ</span><span><strong>Groq + gpt-oss-120b</strong><span>Chat generation, temperature 0</span></span></div>
           <div class="tech-card" data-reveal><span class="tech-icon">GE</span><span><strong>Google Gemini</strong><span>gemini-embedding-2, 768-dim API</span></span></div>
           <div class="tech-card" data-reveal><span class="tech-icon">PD</span><span><strong>Pydantic Settings</strong><span>Environment-driven configuration</span></span></div>
           <div class="tech-card" data-reveal><span class="tech-icon">JS</span><span><strong>Vanilla HTML/CSS/JS</strong><span>No framework, no build step</span></span></div>

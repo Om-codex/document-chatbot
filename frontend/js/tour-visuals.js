@@ -196,7 +196,7 @@ budget:   2,000 tokens · 40% long-term</pre>
     return `${title("Generation path")}
       ${node("ChatPromptTemplate", "system + human messages")}
       ${arrow()}
-      ${node("ChatGroq · openai/gpt-oss-20b", "temperature 0.0", true)}
+      ${node("ChatGroq · openai/gpt-oss-120b", "temperature 0.0", true)}
       ${arrow()}
       ${node("Answer text", "parsed by StrOutputParser")}
       <div class="tv-chip-row">

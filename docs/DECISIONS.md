@@ -18,7 +18,7 @@ notes to match the cross-origin frontend.
 
 ## ADR-1 — Groq for chat, Gemini Embedding API for embeddings
 
-**Decision:** `ChatGroq` (`openai/gpt-oss-20b` by default, temperature 0, 2
+**Decision:** `ChatGroq` (`openai/gpt-oss-120b` by default, temperature 0, 2
 retries) for generation; Google's `gemini-embedding-2` API (768-dim,
 L2-normalized) for embeddings.
 

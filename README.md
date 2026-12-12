@@ -43,7 +43,7 @@ on Cloudflare Workers.
 | User database | Neon PostgreSQL via SQLAlchemy + psycopg v3 (`postgresql+psycopg://`); SQLite fallback for local development |
 | Vector store | Qdrant Cloud (768-dim, Cosine distance, per-user metadata filters) |
 | Memory | Recent turns in SQLAlchemy (Neon/SQLite); long-term memories in a separate Qdrant collection |
-| Chat model | Groq `openai/gpt-oss-20b` (temperature 0, 2 retries) |
+| Chat model | Groq `openai/gpt-oss-120b` (temperature 0, 2 retries) |
 | Embeddings | Google Gemini `gemini-embedding-2` API (768-dim, normalized) |
 | Frontend | Plain HTML, CSS, JavaScript (no build step) |
 | Tests | pytest + FastAPI `TestClient`, isolated temp storage |
@@ -293,7 +293,7 @@ old `postgresql+psycopg2://` scheme is no longer supported.
 | `CORS_ALLOW_ORIGINS` | `["*"]` | JSON list. Use an exact origin in production |
 | `APP_NAME` / `APP_VERSION` | `Document Chatbot API` / `1.0.0` | Banner and OpenAPI metadata |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
-| `LLM_MODEL` | `openai/gpt-oss-20b` | Groq free tier; `gpt-oss-120b` also works |
+| `LLM_MODEL` | `openai/gpt-oss-120b` | Groq free tier; `gpt-oss-20b` is a lighter fallback |
 | `LLM_TEMPERATURE` | `0` | Deterministic answers |
 | `LLM_MAX_TOKENS` | `1024` | Maximum generated tokens |
 | `LLM_MAX_RETRIES` | `2` | Retries on transient provider errors |

@@ -231,13 +231,13 @@ export const ragTour = {
       title: "Groq generates the answer",
       visual: "generation",
       summary:
-        "ChatGroq calls openai/gpt-oss-20b at temperature 0 with a 1,024-token output limit and up to two SDK retries.",
+        "ChatGroq calls openai/gpt-oss-120b at temperature 0 with a 1,024-token output limit and up to two SDK retries.",
       what:
         "The chain sends the prompt, parses the returned text, and maps provider failures into readable errors. If document retrieval returned no chunks, the LLM is skipped entirely — even when history or memories are present — because memory is never a substitute for document evidence.",
       why:
         "Temperature 0 makes answers as consistent as the provider allows. Skipping the model on empty document retrieval avoids paying for a call that could only hallucinate and keeps the no-context branch unambiguous.",
       tech:
-        "langchain-groq ChatGroq: model openai/gpt-oss-20b, temperature 0.0, timeout 60 s, max_retries 2, max_tokens 1,024.",
+        "langchain-groq ChatGroq: model openai/gpt-oss-120b, temperature 0.0, timeout 60 s, max_retries 2, max_tokens 1,024.",
       input: "The formatted chat prompt.",
       output: "Answer text, or the deterministic no-context message when nothing was retrieved.",
       next:

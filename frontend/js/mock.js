@@ -220,7 +220,7 @@ export function createMockApi() {
         status: "ok",
         app_name: "Document Chatbot API (mock)",
         app_version: "1.0.0",
-        llm_model: "mock / openai/gpt-oss-20b",
+        llm_model: "mock / openai/gpt-oss-120b",
         embedding_model: "mock / gemini-embedding-2",
         collection: "mock_collection",
       };
