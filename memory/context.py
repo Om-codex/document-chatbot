@@ -1,6 +1,7 @@
 """Token-budgeted hybrid context assembly for the chat chain."""
 
 import logging
+import time
 from functools import lru_cache
 from typing import Any
 
@@ -303,6 +304,7 @@ def build_context(
     score_threshold = float(score_threshold)
 
     # 1. Short-term memory: recent database messages.
+    history_started = time.perf_counter()
     try:
         history = load_recent_messages(sid, window_size)
     except Exception as exc:
@@ -311,9 +313,14 @@ def build_context(
             _safe_error_message(exc),
         )
         history = []
+    logger.info(
+        "Memory timing: history load %d ms",
+        round((time.perf_counter() - history_started) * 1000),
+    )
 
     # 2. Long-term memory: semantic search in Qdrant.
     ranked: list[tuple[StoredMemory, float]] = []
+    retrieval_started = time.perf_counter()
 
     if top_k:
         try:
@@ -356,6 +363,11 @@ def build_context(
                 _safe_error_message(exc),
             )
             ranked = []
+
+    logger.info(
+        "Memory timing: rewrite + embed + search %d ms",
+        round((time.perf_counter() - retrieval_started) * 1000),
+    )
 
     memories = [memory for memory, _ in ranked]
 

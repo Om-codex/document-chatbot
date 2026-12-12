@@ -1,4 +1,5 @@
 import logging
+import time
 
 from chains.qa_chain import get_qa_chain
 from config.settings import settings
@@ -161,13 +162,19 @@ def chat_with_documents(
         len(normalized_doc_ids) if normalized_doc_ids else "all",
     )
 
+    _ensure_documents_available_started = time.perf_counter()
     _ensure_documents_available(user_id, normalized_doc_ids)
+    logger.info(
+        "Chat timing: document check %d ms",
+        round((time.perf_counter() - _ensure_documents_available_started) * 1000),
+    )
 
     session_id = session_id_for(user_id) if settings.memory_enabled else None
     history_text = "(none)"
     memories_text = "(none)"
 
     if session_id is not None:
+        memory_started = time.perf_counter()
         try:
             memory_context = build_context(
                 question,
@@ -181,7 +188,12 @@ def chat_with_documents(
                 "Memory context unavailable; continuing without it: %s",
                 type(exc).__name__,
             )
+        logger.info(
+            "Chat timing: memory context %d ms",
+            round((time.perf_counter() - memory_started) * 1000),
+        )
 
+    chain_started = time.perf_counter()
     try:
         qa_chain = get_qa_chain(
             doc_ids=normalized_doc_ids,
@@ -195,7 +207,12 @@ def chat_with_documents(
     except Exception as exc:
         logger.exception("Failed to build the QA chain.")
         raise RetrievalError("The retrieval pipeline could not be initialized.") from exc
+    logger.info(
+        "Chat timing: chain build %d ms",
+        round((time.perf_counter() - chain_started) * 1000),
+    )
 
+    invoke_started = time.perf_counter()
     try:
         result = qa_chain.invoke(question)
     except LLMError:
@@ -206,6 +223,10 @@ def chat_with_documents(
 
         logger.exception("Retrieval or generation failed.")
         raise RetrievalError("The documents could not be searched.") from exc
+    logger.info(
+        "Chat timing: retrieval + generation %d ms",
+        round((time.perf_counter() - invoke_started) * 1000),
+    )
 
     answer = result.get("answer")
 
