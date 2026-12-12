@@ -114,6 +114,7 @@ global handler to:
 | 503 | `RETRIEVAL_ERROR` | Retrieval pipeline failure |
 | 503 | `LLM_NOT_CONFIGURED` | Missing `GROQ_API_KEY` |
 | 504 | `LLM_TIMEOUT` | Model call exceeded `LLM_TIMEOUT_SECONDS` |
+| 504 | `REQUEST_TIMEOUT` | Inbound request exceeded `HTTP_REQUEST_TIMEOUT_SECONDS` |
 
 Uploads are **per-request**: one file per request. The frontend uploads multiple
 files sequentially and reports failures per file.

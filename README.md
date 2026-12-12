@@ -308,7 +308,8 @@ old `postgresql+psycopg2://` scheme is no longer supported.
 | `QDRANT_DISTANCE` | `Cosine` | `Cosine` or `Dot`; fixed when the collection is created |
 | `QDRANT_UPSERT_BATCH_SIZE` | `100` | Points per upsert request |
 | `QDRANT_TIMEOUT_SECONDS` | `30` | Declared in settings; not currently passed to the Qdrant client |
-| `HTTP_REQUEST_TIMEOUT_SECONDS` | `30` | Inbound request timeout enforced by middleware |
+| `HTTP_REQUEST_TIMEOUT_SECONDS` | `90` | Inbound request timeout enforced by middleware; keep above `LLM_TIMEOUT_SECONDS` |
+| `WARMUP_ENABLED` | `true` | Warm clients/connections in the background at startup |
 | `CHUNK_SIZE` / `CHUNK_OVERLAP` | `1000` / `200` | Changing them changes chunk IDs |
 | `UPLOAD_DIRECTORY` | `data/uploads` | Declared path; uploads actually use a temp directory |
 | `MAX_FILE_SIZE_BYTES` | `10485760` (10 MB) | Also enforced client-side |
@@ -525,8 +526,13 @@ Document isolation has two layers:
   unreachable the failure is logged and the app still starts, but DB-backed auth
   and memory requests will fail until it is reachable.
 - Every inbound request is wrapped in a timeout (`HTTP_REQUEST_TIMEOUT_SECONDS`,
-  default 30 seconds) and returns `504 REQUEST_TIMEOUT` when exceeded. Raise this
-  if large uploads or slow provider calls legitimately need more time.
+  default 90 seconds) and returns `504 REQUEST_TIMEOUT` when exceeded. This sits
+  above the 60-second LLM timeout so a slow model call surfaces as `LLM_TIMEOUT`
+  first. Raise it further only if uploads or provider calls legitimately need
+  more time.
+- On startup, cached clients and provider connections are warmed in a background
+  thread (`WARMUP_ENABLED`, default true, best-effort and fail-open) so the
+  first chat request does not pay the full one-time initialisation cost.
 - Unhandled errors are converted by middleware that sits inside CORS, so browser
   clients receive the structured error envelope rather than an opaque network
   error.

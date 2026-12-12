@@ -450,7 +450,7 @@ Recommended hardening:
 - Maximum `k`: 20.
 - Maximum selected documents: 50.
 - Maximum filename length: 200 characters (sanitized).
-- Inbound request timeout: 30 seconds by default
+- Inbound request timeout: 90 seconds by default
   (`HTTP_REQUEST_TIMEOUT_SECONDS`), returning `504 REQUEST_TIMEOUT`.
 - LLM request timeout: 60 seconds by default (`LLM_TIMEOUT_SECONDS`).
 - Embedding retries use bounded backoff.

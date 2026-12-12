@@ -327,10 +327,13 @@ tooling stack as part of an unrelated change.
 ### Current config caveats
 
 - `JWT_ALGORITHM` from `.env` is ignored; `auth/token.py` hard-codes HS256.
-- `HTTP_REQUEST_TIMEOUT_SECONDS` is used by the inbound request-timeout
-  middleware, despite a settings comment describing outbound timeouts.
+- `HTTP_REQUEST_TIMEOUT_SECONDS` is the inbound request-timeout middleware value
+  (`app.py`), not an outbound client timeout.
 - `QDRANT_TIMEOUT_SECONDS` is passed to the memory client but not to the
   document Qdrant client.
+- `WARMUP_ENABLED` starts a daemon thread at startup that constructs cached
+  clients and ensures Qdrant schema; failures are logged and ignored. It is
+  disabled in tests.
 - `tiktoken` is optional; memory token budgeting falls back to a
   character-based estimate when it is not installed.
 - Chroma settings and the commented local-Hugging-Face block in `.env.example`
@@ -630,7 +633,7 @@ These are real current limitations; do not present them as finished features.
 - `ChatRequest.user_id` is a legacy field; the route ignores it.
 - `QDRANT_TIMEOUT_SECONDS` is passed to the memory client but not to the
   document Qdrant client; `HTTP_REQUEST_TIMEOUT_SECONDS` is the inbound
-  middleware timeout despite its settings comment.
+  middleware timeout (default 90 seconds).
 - No CSP or application-level security headers; no malware scanning or sandboxed
   document parsing.
 - Assistant Markdown relies on CDN-loaded `marked` (unpinned) and `DOMPurify`
@@ -641,9 +644,8 @@ These are real current limitations; do not present them as finished features.
   suite; memory writes are stubbed out in tests.
 - Chroma code/settings are retained for rollback and can confuse searches; the
   active store is Qdrant.
-- `docs/API_CONTRACT.md` predates the admin router and request-timeout
-  middleware: it does not document `GET /api/admin/users` or
-  `504 REQUEST_TIMEOUT`, although both exist in the code. Update it when next
+- `docs/API_CONTRACT.md` predates the admin router: it does not document
+  `GET /api/admin/users`, although the route exists. Update it when next
   touching the contract.
 
 ---
